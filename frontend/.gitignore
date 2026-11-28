@@ -1,0 +1,9 @@
+node_modules
+.next
+out
+build
+*.pem
+.env
+.env.*
+!.env.example
+tsconfig.tsbuildinfo

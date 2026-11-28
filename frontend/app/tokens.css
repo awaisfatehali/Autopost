@@ -1,0 +1,41 @@
+/* Light theme tokens. Dark theme can override this block later. */
+:root {
+  color-scheme: light;
+  --ink: #1b2430;
+  --ink-soft: #3e4c59;
+  --plat: #f2f4f1;
+  --surface: #ffffff;
+  --blueprint: #1d4e89;
+  --blueprint-press: #163e6d;
+  --rule: #d5dad3;
+  --attention: #e8590c;
+  --attention-text: #b93e00;
+  --attention-wash: #fde8dc;
+  --fieldstone: #5b6b7a;
+  --leaf: #2e7d4f;
+  --leaf-wash: #e7f2ec;
+  --disabled-fill: #e4e8e2;
+  --disabled-text: #3e4c59;
+  --scrim: rgb(27 36 48 / 0.45);
+  --shadow-float: 0 16px 40px rgb(27 36 48 / 0.16);
+  --radius-control: 6px;
+  --radius-panel: 10px;
+  --radius-float: 14px;
+  --radius-chip: 999px;
+  --space: 4px;
+  --content: 1120px;
+  --sidebar: 248px;
+  --font-sans-stack: var(--font-poppins), "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-serif-stack: var(--font-poppins), "Segoe UI", Helvetica, Arial, sans-serif;
+  --motion-accordion: 160ms;
+  --motion-stamp: 180ms;
+  --motion-drawer: 180ms;
+}
+
+/*
+Contrast notes (WCAG AA, normal text):
+#E8590C on white is about 3.6:1, so it is never used for text or as a fill behind white text.
+#B93E00 on white is about 5.7:1. White on #B93E00 clears AA. White on #1D4E89 clears AA.
+#2E7D4F, #5B6B7A, and #1B2430 on white and on #F2F4F1 clear AA.
+#3E4C59 on #E4E8E2 clears AA for disabled controls.
+*/

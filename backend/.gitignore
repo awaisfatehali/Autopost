@@ -1,0 +1,9 @@
+node_modules
+dist
+data
+coverage
+*.pem
+.env
+.env.*
+!.env.example
+tsconfig.tsbuildinfo

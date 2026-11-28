@@ -1,0 +1,19 @@
+{
+  "name": "client-seo-crawler",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Crawler and on-page audit for one static HTML, CSS, and JavaScript site.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "worker": "tsx ../backend/src/worker/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

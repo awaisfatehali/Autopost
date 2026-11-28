@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+build
+dist
+data
+coverage
+*.pem
+.env
+.env.*
+!.env.example
+tsconfig.tsbuildinfo

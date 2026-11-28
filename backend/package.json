@@ -1,0 +1,45 @@
+{
+  "name": "client-seo-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API and worker for the single-client SEO workspace.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx src/listen.ts",
+    "start": "tsx src/listen.ts",
+    "admin:create": "tsx scripts/admin-create.ts",
+    "doctor": "tsx scripts/doctor.ts",
+    "github:smoke": "tsx scripts/github-smoke.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src test scripts",
+    "test": "tsx --test test/*.ts",
+    "crawl:report": "tsx scripts/crawl-report.ts",
+    "crawl:inspect": "tsx scripts/crawl-inspect.ts"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "express": "^4.21.2",
+    "helmet": "^8.1.0",
+    "mongodb": "^6.20.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^4.17.21",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.15.0",
+    "mongodb-memory-server": "^11.3.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.73.0"
+  },
+  "allowScripts": {
+    "mongodb-memory-server@11.4.0": true,
+    "esbuild@0.28.2": true
+  }
+}

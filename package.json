@@ -1,0 +1,9 @@
+{
+  "name": "client-seo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Workspace root. The deployable apps are frontend and backend.",
+  "scripts": {
+    "dev": "echo Run npm run dev inside frontend and backend."
+  }
+}
