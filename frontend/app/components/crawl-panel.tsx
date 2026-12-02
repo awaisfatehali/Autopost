@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, FileText, Files, Flag, Gauge, Heading, Image, Info, PenLine, Search, Share2, Type } from "lucide-react";
+import { ChevronDown, FileText, Gauge, Heading, Image, Info, Search, Share2, Type } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, errorMessage } from "../lib/api";
@@ -111,7 +111,7 @@ export function CrawlPanel() {
   const [seenAt, setSeenAt] = useState<Record<string, string>>({});
   const [older, setOlder] = useState(false);
   const [openPage, setOpenPage] = useState<string | null>(null);
-  const [section, setSection] = useState<"fix" | "pages" | "history">("fix");
+  const [order, setOrder] = useState<"path" | "issues">("path");
   const [doneRules, setDoneRules] = useState<string[]>([]);
 
   function applyBody(data: Record<string, unknown>) {
@@ -220,7 +220,11 @@ export function CrawlPanel() {
   useEffect(() => {
     const queued = active?.status === "queued" ? active : run?.status === "queued" ? run : null;
     if (queued === null || seenAt[queued.runId] !== undefined) return;
-    setSeenAt((current) => ({ ...current, [queued.runId]: new Date().toISOString() }));
+    const runId = queued.runId;
+    const timer = window.setTimeout(() => {
+      setSeenAt((current) => current[runId] !== undefined ? current : { ...current, [runId]: new Date().toISOString() });
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [active, run, seenAt]);
 
   useEffect(() => {
@@ -256,7 +260,9 @@ export function CrawlPanel() {
   const filteredPages = htmlRows.filter((page) => matches(page, query, statusFilter, findings));
   const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(filteredPages.length / pageSize));
-  const shown = filteredPages.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize);
+  const ranked = [...filteredPages].sort((left, right) => order === "issues" ? pageIssueCount(right, findings) - pageIssueCount(left, findings) : left.displayPath.localeCompare(right.displayPath));
+  const shown = ranked.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize);
+  const selectedPage = ranked.find((page) => page.path === openPage) ?? null;
   const historyRows = older ? history : history.slice(0, 5);
   const newestId = history.reduce<{ id: string; time: number } | null>((best, item) => {
     const stamp = item.finishedAt ?? item.startedAt;
@@ -271,30 +277,32 @@ export function CrawlPanel() {
 
   if (!loaded || !historyLoaded) {
     return (
-      <div className="stack" aria-busy="true">
-        <h1>Crawl and audit</h1>
-        <SkeletonBlock />
-        <SkeletonBlock />
-        <SkeletonBlock />
+      <div className="crawl" aria-busy="true" aria-label="Loading crawl">
+        <div className="dash-card dash-skel" data-shape="bar"><span /><span /><span /></div>
+        <div className="crawl-split">
+          <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
+          <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="stack">
-      <header className="page-head">
+    <div className="crawl">
+      <header className="dash-head">
         <div>
           <h1>Crawl and audit</h1>
-          {when ? <p className="quiet" title={when.exact}>Last crawl: {when.label} ({when.ago})</p> : <p className="quiet">No crawl yet</p>}
+          {when ? <p className="dash-meta" title={when.exact}>Last crawl {when.label} ({when.ago})</p> : <p className="dash-meta">No crawl yet</p>}
+          <StatusChip tone={active ? historyTone(active.status) : run ? historyTone(run.status) : "unknown"}>{active ? progressText(active) : run ? historyStatus(run.status) : "No crawl"}</StatusChip>
         </div>
-        <div className="row">
+        <div className="row crawl-actions">
           {running && active !== null ? (
-            <div className="row">
-              <span className="chip" role="status">{progressText(active)}</span>
+            <div className="crawl-running">
+              <div className="crawl-progress" role="progressbar" aria-valuetext={progressText(active)} />
               <Button variant="destructive" disabled={busy} onClick={() => cancel(active.runId)}>Cancel crawl</Button>
             </div>
           ) : (
-            <Button disabled={busy} onClick={() => act("/api/crawls", {})}>Start crawl</Button>
+            <Button disabled={busy} loading={busy} onClick={() => act("/api/crawls", {})}>{busy ? "Starting the crawl" : "Run crawl"}</Button>
           )}
           {run !== null ? (
             <Button variant="secondary" disabled={busy} onClick={() => {
@@ -312,12 +320,12 @@ export function CrawlPanel() {
               { id: "json", label: "JSON", onSelect: () => { window.location.assign(exportHref(run.runId, "json")); } },
             ]} />
           ) : null}
-          <a className="chip" href="/fixes"><StatusMark tone={githubTone} hideLabel />{githubLabel}</a>
+          <a href="/fixes"><StatusChip tone={githubTone}>{githubLabel}</StatusChip></a>
         </div>
       </header>
-      {error.length > 0 ? <ErrorState title="The crawl could not be loaded">{error}</ErrorState> : null}
+      {error.length > 0 ? <ErrorState title="The crawl could not be loaded" onRetry={() => load()}>{error}</ErrorState> : null}
       {phase === "empty" && active === null ? (
-        <EmptyState title="No crawl yet" action={<Button disabled={busy} onClick={() => act("/api/crawls", {})}>Start crawl</Button>}>
+        <EmptyState title="No crawl yet" action={<Button disabled={busy} onClick={() => act("/api/crawls", {})}>Run crawl</Button>}>
           A crawl reads the public pages of your site and lists what to improve.
         </EmptyState>
       ) : null}
@@ -338,10 +346,11 @@ export function CrawlPanel() {
                 <p>{scanMessage.length > 0 ? scanMessage : "GitHub is connected. Use Run repo scan, then Confirm scan, before Fix it."}</p>
               </div>
             )}
-            <ul className="stat-trio">
-              <li><Files aria-hidden="true" size={18} /><strong className="stat-num">{run.counts.pages}</strong><span>Pages checked</span></li>
-              <li><Flag aria-hidden="true" size={18} /><strong className="stat-num">{attentionPages}</strong><span>Need attention</span></li>
-              <li><PenLine aria-hidden="true" size={18} /><strong className="stat-num">{run.counts.improvements}</strong><span>Improvements</span></li>
+            <ul className="stat-strip">
+              <li><span>Pages scanned</span><strong>{run.counts.pages}</strong></li>
+              <li><span>Issues found</span><strong>{run.counts.attention + run.counts.improvements}</strong></li>
+              <li><span>Critical</span><strong>{run.counts.attention}</strong></li>
+              <li><span>Duration</span><strong>{crawlDuration(run)}</strong></li>
             </ul>
             {note !== null ? (
               <p className="quiet" title="An address is another URL that opens the same page.">
@@ -364,12 +373,7 @@ export function CrawlPanel() {
               <p className="quiet"><Info aria-hidden="true" size={16} /> Page speed data was not available, and JavaScript-only checks were skipped. The other checks still ran.</p>
             ) : null}
           </section>
-          <div className="chip-scroll" role="tablist" aria-label="Crawl tables">
-            <FilterChip selected={section === "fix"} onClick={() => setSection("fix")}>{`What to fix ${issueRows.length}`}</FilterChip>
-            <FilterChip selected={section === "pages"} onClick={() => setSection("pages")}>{`Pages we checked ${htmlRows.length}`}</FilterChip>
-            <FilterChip selected={section === "history"} onClick={() => setSection("history")}>{`Crawl history ${history.length}`}</FilterChip>
-          </div>
-          {section === "fix" ? (
+          {issueRows.length >= 0 ? (
             <section className="stack">
               <div className="chip-scroll" role="group" aria-label="Filter findings">
                 <FilterChip selected={filter === "all"} onClick={() => setFilter("all")}>{`All ${findings.length}`}</FilterChip>
@@ -379,7 +383,7 @@ export function CrawlPanel() {
               </div>
               {issueRows.length === 0 ? <p>No findings in this crawl.</p> : (
                 <div className="ledger-wrap">
-                  <table className="ledger data-table">
+                  <table className="ledger data-table labeled-table">
                     <thead>
                       <tr>
                         <th scope="col">Issue</th>
@@ -397,13 +401,13 @@ export function CrawlPanel() {
                         const done = completed.has(item.rule.id);
                         return (
                           <tr key={item.rule.id}>
-                            <th scope="row">{item.rule.title}</th>
-                            <td className="tight">{item.rule.severity === "attention" ? "Critical" : "Improvement"}</td>
-                            <td>{item.rule.why}</td>
-                            <td>{item.rule.how}</td>
-                            <td className="tight">{pageCount}</td>
-                            <td className="tight">{done ? <StatusChip tone="good">Complete</StatusChip> : <StatusChip tone={item.rule.severity === "attention" ? "attention" : "improve"}>{item.rule.severity === "attention" ? "Needs attention" : "Open"}</StatusChip>}</td>
-                            <td className="tight">{done ? <span className="saved-mark">Fix applied</span> : <FixControl ruleId={item.rule.id} scanReady={scanReady} scanMessage={scanMessage} onReview={setReview} />}</td>
+                            <th scope="row" data-label="Issue">{item.rule.title}</th>
+                            <td className="tight" data-label="Type">{item.rule.severity === "attention" ? "Critical" : "Improvement"}</td>
+                            <td data-label="What needs attention">{item.rule.why}</td>
+                            <td data-label="How to fix it">{item.rule.how}</td>
+                            <td className="tight" data-label="Pages">{pageCount}</td>
+                            <td className="tight" data-label="Status">{done ? <StatusChip tone="good">Complete</StatusChip> : <StatusChip tone={item.rule.severity === "attention" ? "attention" : "improve"}>{item.rule.severity === "attention" ? "Needs attention" : "Open"}</StatusChip>}</td>
+                            <td className="tight" data-label="Action">{done ? <span className="saved-mark">Fix applied</span> : <FixControl ruleId={item.rule.id} scanReady={scanReady} scanMessage={scanMessage} onReview={setReview} />}</td>
                           </tr>
                         );
                       })}
@@ -413,80 +417,90 @@ export function CrawlPanel() {
               )}
             </section>
           ) : null}
-          {section === "pages" && pages.length > 0 ? (
-            <section className="stack">
-              <div className="row">
-                <TextField label="Search" value={query} onChange={(event) => { setQuery(event.target.value); setPageIndex(0); }} />
-                <SelectField label="Status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageIndex(0); }}>
-                  <option value="all">All</option>
-                  <option value="attention">Needs attention</option>
-                  <option value="improvement">Improvements</option>
-                  <option value="good">Good</option>
-                </SelectField>
-              </div>
-              <p>{`Showing ${plural(filteredPages.length, "page")}`}</p>
-              <div className="ledger-wrap">
-                <table className="ledger pages-table">
-                  <thead><tr><th scope="col">Page</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead>
-                  <tbody>
-                    {shown.map((page) => (
-                      <PageLine key={`${page.foldKey}-${page.path}`} page={page} findings={findings} copy={copy} runId={run?.runId ?? ""} open={openPage === page.path} onToggle={() => setOpenPage(openPage === page.path ? null : page.path)} />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {pageCount > 1 ? (
-                <div className="pager">
-                  <Button variant="secondary" disabled={pageIndex === 0} onClick={() => setPageIndex((value) => value - 1)}>Previous</Button>
-                  <span>{pageIndex + 1} of {pageCount}</span>
-                  <Button variant="secondary" disabled={pageIndex + 1 >= pageCount} onClick={() => setPageIndex((value) => value + 1)}>Next</Button>
+          {pages.length > 0 ? (
+            <div className="crawl-split">
+              <section className="dash-card crawl-table-card">
+                <div className="row">
+                  <TextField label="Search" value={query} onChange={(event) => { setQuery(event.target.value); setPageIndex(0); }} />
+                  <SelectField label="Status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageIndex(0); }}>
+                    <option value="all">All</option>
+                    <option value="attention">Needs attention</option>
+                    <option value="improvement">Improvements</option>
+                    <option value="good">Good</option>
+                  </SelectField>
                 </div>
-              ) : null}
-              {fileRows.length > 0 ? (
-                <div className="stack">
-                  <h3>Files</h3>
-                  <ul>
-                    {fileRows.map((file) => (
-                      <li key={file.path}>{file.displayPath} <span className="chip">File</span></li>
-                    ))}
-                  </ul>
+                <p className="dash-note">{`Showing ${plural(filteredPages.length, "page")}`}</p>
+                <div className="ledger-wrap">
+                  <table className="ledger pages-table labeled-table">
+                    <thead>
+                      <tr>
+                        <th scope="col"><button type="button" className="btn btn-quiet btn-sm" onClick={() => setOrder("path")}>Page</button></th>
+                        <th scope="col">Status</th>
+                        <th scope="col"><button type="button" className="btn btn-quiet btn-sm" onClick={() => setOrder("issues")}>Issues</button></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shown.map((page) => (
+                        <PageLine key={`${page.foldKey}-${page.path}`} page={page} findings={findings} open={openPage === page.path} onToggle={() => setOpenPage(openPage === page.path ? null : page.path)} />
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              ) : null}
-            </section>
+                {pageCount > 1 ? (
+                  <div className="pager">
+                    <Button variant="secondary" disabled={pageIndex === 0} onClick={() => setPageIndex((value) => value - 1)}>Previous</Button>
+                    <span>{pageIndex + 1} of {pageCount}</span>
+                    <Button variant="secondary" disabled={pageIndex + 1 >= pageCount} onClick={() => setPageIndex((value) => value + 1)}>Next</Button>
+                  </div>
+                ) : null}
+                {fileRows.length > 0 ? (
+                  <div className="stack">
+                    <h3>Files</h3>
+                    <ul>
+                      {fileRows.map((file) => (
+                        <li key={file.path}>{file.displayPath} <StatusChip tone="unknown" mark={false}>File</StatusChip></li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </section>
+              <aside className={selectedPage ? "dash-card crawl-detail is-open" : "dash-card crawl-detail"}>
+                {selectedPage === null ? (
+                  <p className="dash-note">Select a page to see its issues, the explanation, and the stored crawl facts.</p>
+                ) : (
+                  <PageDetail page={selectedPage} findings={findings} copy={copy} runId={run.runId} scanReady={scanReady} scanMessage={scanMessage} onReview={setReview} base={base} sourcePages={pages} onClose={() => setOpenPage(null)} />
+                )}
+              </aside>
+            </div>
           ) : null}
-          {section === "pages" && pages.length === 0 ? <p>No pages in this crawl.</p> : null}
-          {section === "history" ? (
+          {pages.length === 0 ? <p>No pages in this crawl.</p> : null}
+          {history.length >= 0 ? (
         <section className="stack">
           {history.length === 0 ? <p>No crawls yet.</p> : (
           <>
-          <div className="ledger-wrap">
-            <table className="ledger history-table">
-              <thead><tr><th scope="col">When</th><th scope="col">Status</th><th scope="col">Result</th><th scope="col">Open</th></tr></thead>
-              <tbody>
-                {historyRows.map((item) => {
-                  const previous = history[history.indexOf(item) + 1];
-                  const stamp = item.finishedAt ?? item.startedAt ?? seenAt[item.runId] ?? null;
-                  const stale = queuedIsStale(item.status, item.status === "queued" ? (seenAt[item.runId] ?? item.startedAt) : null, now);
-                  return (
-                    <tr key={item.runId}>
-                      <td>{item.status === "queued" || stamp === null ? "Waiting to start" : historyWhen(stamp, now, zone)} {newestId === item.runId ? <span className="chip">Latest</span> : null}</td>
-                      <td><StatusChip tone={historyTone(item.status)}>{item.status === "queued" ? "Waiting to start" : historyStatus(item.status)}</StatusChip></td>
-                      <td>{improvementDelta(item.counts.improvements, previous ? previous.counts.improvements : null)}</td>
-                      <td className="history-action">
-                        {run?.runId === item.runId ? <span className="chip">Viewing</span> : <Button variant="secondary" onClick={() => load(item.runId)}>View</Button>}
-                        {stale ? (
-                          <div className="stack">
-                            <p>The crawl worker may not be running. Start it with npm run worker in the seo folder.</p>
-                            <Button variant="secondary" onClick={() => cancel(item.runId)}>Remove</Button>
-                          </div>
-                        ) : null}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ol className="crawl-timeline">
+            {historyRows.map((item) => {
+              const previous = history[history.indexOf(item) + 1];
+              const stamp = item.finishedAt ?? item.startedAt ?? seenAt[item.runId] ?? null;
+              const stale = queuedIsStale(item.status, item.status === "queued" ? (seenAt[item.runId] ?? item.startedAt) : null, now);
+              return (
+                <li key={item.runId}>
+                  <div>
+                    <p>{item.status === "queued" || stamp === null ? "Waiting to start" : historyWhen(stamp, now, zone)} {newestId === item.runId ? <StatusChip tone="unknown" mark={false}>Latest</StatusChip> : null}</p>
+                    <p className="dash-note">{improvementDelta(item.counts.improvements, previous ? previous.counts.improvements : null)}</p>
+                  </div>
+                  <StatusChip tone={historyTone(item.status)}>{item.status === "queued" ? "Waiting to start" : historyStatus(item.status)}</StatusChip>
+                  {run?.runId === item.runId ? <StatusChip tone="good" mark={false}>Viewing</StatusChip> : <Button variant="secondary" size="sm" onClick={() => load(item.runId)}>View</Button>}
+                  {stale ? (
+                    <div className="stack">
+                      <p>The crawl worker may not be running. Start it with npm run worker in the seo folder.</p>
+                      <Button variant="secondary" onClick={() => cancel(item.runId)}>Remove</Button>
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
           {history.length > 5 ? <Button variant="secondary" onClick={() => setOlder((value) => !value)}>{older ? "Show latest 5" : "Show older"}</Button> : null}
           </>
           )}
@@ -602,7 +616,7 @@ function IssueGroups({ grouped, groupOpen, setOpenGroup, scanReady, scanMessage,
             {quickWins.map((item) => (
               <li key={item.rule.id} className="row">
                 <span>{item.rule.title}</span>
-                <span className="chip">{plural(new Set(item.findings.map((finding) => finding.foldKey)).size, "page")}</span>
+                <StatusChip tone="unknown" mark={false}>{plural(new Set(item.findings.map((finding) => finding.foldKey)).size, "page")}</StatusChip>
                 <FixControl ruleId={item.rule.id} scanReady={scanReady} scanMessage={scanMessage} onReview={onReview} />
               </li>
             ))}
@@ -652,7 +666,7 @@ function Issue({ item, scanReady, scanMessage, onReview, base, pages, onlyPath }
       <div className="row">
         <StatusMark tone={tone} />
         <h3>{item.rule.title}</h3>
-        <span className="chip">{plural(new Set(item.findings.map((finding) => finding.foldKey)).size, "page")}</span>
+        <StatusChip tone="unknown" mark={false}>{plural(new Set(item.findings.map((finding) => finding.foldKey)).size, "page")}</StatusChip>
         <FixControl ruleId={item.rule.id} scanReady={scanReady} scanMessage={scanMessage} onReview={onReview} />
         {onlyPath === undefined ? <button type="button" className="btn btn-quiet" aria-expanded={open} onClick={() => setOpen((value) => !value)}>{open ? "Hide pages" : `Which pages (${paths.length})`}</button> : null}
       </div>
@@ -706,39 +720,72 @@ function FixControl({ ruleId, scanReady, scanMessage, onReview }: {
   );
 }
 
-function PageLine({ page, findings, copy, runId, open, onToggle }: { page: FoldedPage; findings: Finding[]; copy: Map<string, Rule>; runId: string; open: boolean; onToggle: () => void }) {
-  const keys = new Set([page.foldKey]);
-  const related = findings.filter((finding) => keys.has(finding.foldKey) || finding.paths.includes(page.path));
+function PageDetail({ page, findings, copy, runId, scanReady, scanMessage, onReview, base, sourcePages, onClose }: {
+  page: FoldedPage;
+  findings: Finding[];
+  copy: Map<string, Rule>;
+  runId: string;
+  scanReady: boolean;
+  scanMessage: string;
+  onReview: (fix: FixView) => void;
+  base: string;
+  sourcePages: PageRow[];
+  onClose: () => void;
+}) {
+  const related = findings.filter((finding) => finding.foldKey === page.foldKey || finding.paths.includes(page.path));
+  return (
+    <div className="stack">
+      <div className="row">
+        <h2>{page.title ?? "Untitled page"}</h2>
+        <Button variant="quiet" size="sm" onClick={onClose}>Close</Button>
+      </div>
+      <p className="dash-url" title={page.displayPath}>{page.displayPath}</p>
+      <dl className="ledger-dl">
+        <div><dt>Load</dt><dd>{loadLabel(page.status)}</dd></div>
+        <div><dt>Found via</dt><dd>{foundVia(page.via)}</dd></div>
+        {typeof page.loadTimeMs === "number" ? <div><dt>Load time</dt><dd>{`${page.loadTimeMs} ms`}</dd></div> : null}
+        {page.canonical !== null ? <div><dt>Canonical</dt><dd>{page.canonical}</dd></div> : null}
+        <div><dt>Open page</dt><dd><a href={page.openUrl}>Open</a></dd></div>
+      </dl>
+      {related.length === 0 ? <p className="dash-note">This page has no stored issues.</p> : related.map((finding) => {
+        const rule = copy.get(finding.ruleId);
+        if (rule === undefined) return null;
+        return <Issue key={finding.ruleId} item={{ rule, findings: [finding] }} scanReady={scanReady} scanMessage={scanMessage} onReview={onReview} base={base} pages={sourcePages} onlyPath={page.path} />;
+      })}
+      <StoredRecord runId={runId} foldKey={page.foldKey} copy={copy} />
+    </div>
+  );
+}
+
+function PageLine({ page, findings, open, onToggle }: { page: FoldedPage; findings: Finding[]; open: boolean; onToggle: () => void }) {
+  const related = findings.filter((finding) => finding.foldKey === page.foldKey || finding.paths.includes(page.path));
   const attention = related.filter((finding) => finding.severity === "attention").length;
   const improvements = related.filter((finding) => finding.severity === "improvement").length;
   const status = pageStatus(attention, improvements);
   return (
-    <>
-      <tr>
-        <td>
-          <div>{page.title ?? "Untitled page"}</div>
-          <div className="caption">{page.displayPath}</div>
-          {page.aliases.length > 0 ? <div className="caption">Also reachable at {page.aliases.join(", ")}</div> : null}
-        </td>
-        <td><StatusChip tone={status.tone}>{status.label}</StatusChip></td>
-        <td><button type="button" className="btn btn-quiet" aria-expanded={open} onClick={onToggle}>Details <ChevronDown aria-hidden="true" size={16} /></button></td>
-      </tr>
-      {open ? (
-        <tr>
-          <td colSpan={3}>
-            <dl className="ledger-dl">
-              <div><dt>Load</dt><dd>{loadLabel(page.status)}</dd></div>
-              <div><dt>Found via</dt><dd>{foundVia(page.via)}</dd></div>
-              {typeof page.loadTimeMs === "number" ? <div><dt>Load time</dt><dd>{`${page.loadTimeMs} ms`}</dd></div> : null}
-              {page.canonical !== null ? <div><dt>Canonical</dt><dd>{page.canonical}</dd></div> : null}
-              <div><dt>Open page</dt><dd><a href={page.openUrl}>Open</a></dd></div>
-            </dl>
-            <StoredRecord runId={runId} foldKey={page.foldKey} copy={copy} />
-          </td>
-        </tr>
-      ) : null}
-    </>
+    <tr className={open ? "is-selected" : undefined}>
+      <td data-label="Page">
+        <div>{page.title ?? "Untitled page"}</div>
+        <div className="caption" title={page.displayPath}>{page.displayPath}</div>
+        {page.aliases.length > 0 ? <div className="caption">Also reachable at {page.aliases.join(", ")}</div> : null}
+      </td>
+      <td data-label="Status"><StatusChip tone={status.tone}>{status.label}</StatusChip></td>
+      <td data-label="Issues"><button type="button" className="btn btn-quiet btn-sm" aria-pressed={open} onClick={onToggle}>{pageIssueCount(page, findings)}</button></td>
+    </tr>
   );
+}
+
+function pageIssueCount(page: FoldedPage, findings: Finding[]): number {
+  return findings.filter((finding) => finding.foldKey === page.foldKey || finding.paths.includes(page.path)).length;
+}
+
+function crawlDuration(run: Run): string {
+  if (run.startedAt === null || run.finishedAt === null) return "not recorded";
+  const ms = new Date(run.finishedAt).getTime() - new Date(run.startedAt).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return "not recorded";
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
 function StoredRecord({ runId, foldKey, copy }: { runId: string; foldKey: string; copy: Map<string, Rule> }) {

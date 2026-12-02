@@ -223,6 +223,8 @@ dialog.command-dialog { position: fixed; top: 18%; left: 50%; transform: transla
 @media (max-width: 1024px) {
   .span-4 { grid-column: span 6; }
   .span-8, .span-12 { grid-column: span 12; }
+  .crawl-split { grid-template-columns: 1fr; }
+  .crawl-detail { position: static; max-height: none; }
 }
 @media (max-width: 759px) {
   .ops { grid-template-columns: 1fr; }
@@ -253,6 +255,17 @@ dialog.command-dialog { position: fixed; top: 18%; left: 50%; transform: transla
   .dash-head .btn { width: 100%; }
   .dash-url { max-width: 46vw; }
   .ops-search kbd { display: none; }
+  .stat-strip { grid-template-columns: 1fr 1fr; }
+  .stat-strip strong { font-size: 24px; line-height: 32px; }
+  .crawl-split { grid-template-columns: 1fr; }
+  .crawl-detail { position: fixed; z-index: 40; left: 0; right: 0; bottom: 56px; top: auto; max-height: 70vh; transform: translateY(110%); }
+  .crawl-detail.is-open { transform: translateY(0); }
+  .crawl-actions { flex-direction: column; align-items: stretch; }
+  .labeled-table thead { display: none; }
+  .labeled-table, .labeled-table tbody, .labeled-table tr, .labeled-table td, .labeled-table th { display: block; width: 100%; }
+  .labeled-table tr { margin: 0 0 12px; padding: 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+  .labeled-table td, .labeled-table th { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 6px 0; }
+  .labeled-table td::before, .labeled-table th::before { content: attr(data-label); color: var(--muted); font-size: 13px; font-weight: 500; }
 }
 .gate {
   min-height: 100vh;
@@ -290,6 +303,22 @@ dialog.command-dialog { position: fixed; top: 18%; left: 50%; transform: transla
 .gate-secret { position: relative; }
 .gate-secret input { width: 100%; padding-right: 44px; }
 .gate-eye { position: absolute; top: 4px; right: 4px; width: 36px; padding: 0; }
+.crawl { display: flex; flex-direction: column; gap: 24px; }
+.crawl > * { animation: dash-rise 200ms var(--ease) both; }
+.crawl > *:nth-child(2) { animation-delay: 40ms; }
+.crawl > *:nth-child(3) { animation-delay: 80ms; }
+.stat-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; }
+.stat-strip li { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-raised); }
+.stat-strip span { color: var(--muted); font-size: 13px; line-height: 20px; }
+.stat-strip strong { font-size: 32px; line-height: 40px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.crawl-split { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.8fr); gap: 24px; align-items: start; }
+.crawl-detail { position: sticky; top: 80px; max-height: calc(100vh - 104px); overflow: auto; }
+.crawl-running { display: flex; flex-direction: column; gap: 8px; min-width: 180px; }
+.crawl-progress { height: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--border), var(--primary), var(--border)); background-size: 200% 100%; animation: dash-shimmer 1.2s var(--ease) infinite; }
+.crawl-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.crawl-timeline li { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px 12px 12px 20px; border-left: 3px solid var(--primary); background: var(--surface); border-radius: 0 12px 12px 0; }
+.labeled-table td, .labeled-table th { vertical-align: top; }
+tr.is-selected { background: color-mix(in srgb, var(--primary) 10%, transparent); }
 @media (max-width: 759px) {
   .gate { grid-template-columns: 1fr; }
   .gate-brand { gap: 8px; padding: 20px 16px 16px; }
@@ -299,6 +328,6 @@ dialog.command-dialog { position: fixed; top: 18%; left: 50%; transform: transla
   .gate-card .btn { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ops, .ops-side, .dash-card, .btn, .gate-card { transition: none; animation: none; }
+  .ops, .ops-side, .dash-card, .btn, .gate-card, .crawl > *, .crawl-detail, .crawl-progress { transition: none; animation: none; }
   .dash-skel, .dash-skel span { animation: none; }
 }
