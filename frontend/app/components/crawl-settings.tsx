@@ -36,7 +36,7 @@ export function CrawlSettings() {
   }, []);
 
   return (
-    <section className="panel stack">
+    <section id="crawl-limits" className="dash-card">
       <h2>Crawl limits</h2>
       <p className="quiet">The page cap cannot go above 200. A crawl stops at 10 minutes unless you set a shorter limit.</p>
       <div className="grid-2">

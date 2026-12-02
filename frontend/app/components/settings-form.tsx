@@ -6,7 +6,6 @@ import { Check } from "lucide-react";
 
 import { useFeedback } from "./feedback";
 import { api } from "../lib/api";
-import { SkeletonBlock } from "./ui/states";
 
 type Settings = {
   models: { fast: string; writer: string; research: string };
@@ -43,6 +42,7 @@ export function SettingsForm() {
   const [month, setMonth] = useState<MonthRow[]>([]);
   const [ready, setReady] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [baseline, setBaseline] = useState("");
 
   const loadLogs = useCallback(() => {
     const auditQuery = new URLSearchParams();
@@ -76,6 +76,7 @@ export function SettingsForm() {
     void api("/api/settings", "GET").then((result) => {
       if (isRecord(result.data) && isSettings(result.data.settings)) {
         setSettings(result.data.settings);
+        setBaseline(JSON.stringify(result.data.settings));
         setSaved(true);
       }
       setReady(true);
@@ -85,22 +86,32 @@ export function SettingsForm() {
 
   if (!ready) {
     return (
-      <div className="stack" aria-busy="true">
-        <h1>Settings</h1>
-        <SkeletonBlock />
-        <SkeletonBlock />
+      <div className="record" aria-busy="true" aria-label="Loading settings">
+        <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
+        <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
       </div>
     );
   }
 
   return (
-    <div className="stack compact-form">
-      <div className="row">
-        <h1>Settings</h1>
-        {saved ? <span className="saved-mark"><Check size={16} aria-hidden="true" /> Saved</span> : null}
-      </div>
+    <div className="record">
+      <header className="dash-head">
+        <div>
+          <h1>Settings</h1>
+          <p className="dash-meta">Models, the weekly schedule, and the activity log.</p>
+        </div>
+        {saved ? <span className="saved-mark"><Check size={16} aria-hidden="true" /> Saved</span> : <span className="saved-mark">Unsaved changes</span>}
+      </header>
       {message.length > 0 ? <p className="banner" role="status">{message}</p> : null}
-      <section className="panel stack">
+      <div className="record-layout">
+      <nav className="record-nav" aria-label="Settings sections">
+        <a href="#models">AI</a>
+        <a href="#schedule">Schedule</a>
+        <a href="#activity">Activity</a>
+        <a href="#crawl-limits">Crawl</a>
+      </nav>
+      <div className="record-main">
+      <section id="models" className="dash-card">
         <h2>Models and budget</h2>
         <p className="quiet">One model for each job. A paid model stays off until you allow it.</p>
         <div className="grid-2">
@@ -116,7 +127,7 @@ export function SettingsForm() {
           {saved ? <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span> : null}
         </label>
       </section>
-      <section className="panel stack">
+      <section id="schedule" className="dash-card">
         <h2>Weekly schedule</h2>
         <p className="quiet">Saved for later. The weekly crawl does not run from this page yet.</p>
         <div className="grid-2">
@@ -138,16 +149,20 @@ export function SettingsForm() {
           <span className="label-row">Email recipients{saved ? <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span> : null}</span>
           <textarea value={settings.emailRecipients.join("\n")} onChange={(event) => { setSaved(false); setSettings({ ...settings, emailRecipients: event.target.value.split("\n").map((item) => item.trim()).filter((item) => item.length > 0) }); }} />
         </label>
-        <div className="row">
-          <button type="button" onClick={() => {
+        {!saved ? <div className="save-bar">
+          <span>Unsaved changes</span>
+          <button type="button" className="btn btn-secondary" onClick={() => { if (baseline.length > 0) { setSettings(JSON.parse(baseline) as Settings); setSaved(true); } }}>Discard</button>
+          <button type="button" className="btn btn-primary" onClick={() => {
             void api("/api/settings", "PUT", settings, { success: { title: "Settings saved", message: "Your settings are saved.", next: "They apply to the next crawl and AI task." } }).then((result) => {
-              if (result.ok) setSaved(true);
+              if (result.ok) { setSaved(true); setBaseline(JSON.stringify(settings)); }
             });
           }}>Save settings</button>
-          <button className="secondary" type="button" onClick={() => {
+        </div> : null}
+        <div className="row">
+          <button className="btn btn-secondary" type="button" onClick={() => {
             void api("/api/settings/test-ai", "POST", undefined, { progress: "Testing the AI connection.", success: { title: "AI connection works", message: "The model answered.", next: "You can use AI drafts and fixes." } }).then(() => loadLogs());
           }}>Test AI connection</button>
-          <button className="secondary" type="button" onClick={() => {
+          <button className="btn btn-secondary" type="button" onClick={() => {
             void api("/api/settings/test-github", "POST", undefined, { progress: "Testing the GitHub connection." }).then((result) => {
               const note = isRecord(result.data) && typeof result.data.message === "string" ? result.data.message : "The installation can create branches and pull requests.";
               if (result.ok) feedback.success({ title: "GitHub connection checked", message: note, next: "No branch was created." });
@@ -155,20 +170,20 @@ export function SettingsForm() {
           }}>Test GitHub connection</button>
         </div>
       </section>
-      <section className="panel stack">
+      <section id="activity" className="dash-card">
         <h2>This month</h2>
         {month.length === 0 ? <p>No AI usage this month.</p> : (
           <table className="ledger data-table">
             <thead><tr><th scope="col">Task</th><th scope="col">Tokens</th><th scope="col">Cost</th><th scope="col">Unknown cost rows</th></tr></thead>
             <tbody>
               {month.map((row) => (
-                <tr key={row.task}><td>{row.task}</td><td>{row.tokens}</td><td>{row.cost}</td><td>{row.unknownCost}</td></tr>
+                <tr key={row.task}><td data-label="Task">{row.task}</td><td data-label="Tokens">{row.tokens}</td><td data-label="Cost">{row.cost}</td><td data-label="Unknown cost rows">{row.unknownCost}</td></tr>
               ))}
             </tbody>
           </table>
         )}
       </section>
-      <section className="panel stack">
+      <section className="dash-card">
         <h2>Logs</h2>
         <div className="grid-2">
           <Text label="Audit action" value={action} onChange={setAction} />
@@ -182,6 +197,8 @@ export function SettingsForm() {
         <h3>AI usage</h3>
         <LogTable rows={usage.map((row) => [row.at, row.task, row.status, row.costState === "unknown" ? "unknown" : String(row.cost)])} />
       </section>
+      </div>
+      </div>
     </div>
   );
 }
