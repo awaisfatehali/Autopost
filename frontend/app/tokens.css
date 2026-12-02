@@ -1,41 +1,91 @@
-/* Light theme tokens. Dark theme can override this block later. */
-:root {
+:root, [data-theme="light"] {
   color-scheme: light;
-  --ink: #1b2430;
-  --ink-soft: #3e4c59;
-  --plat: #f2f4f1;
-  --surface: #ffffff;
-  --blueprint: #1d4e89;
-  --blueprint-press: #163e6d;
-  --rule: #d5dad3;
-  --attention: #e8590c;
-  --attention-text: #b93e00;
-  --attention-wash: #fde8dc;
-  --fieldstone: #5b6b7a;
-  --leaf: #2e7d4f;
-  --leaf-wash: #e7f2ec;
-  --disabled-fill: #e4e8e2;
-  --disabled-text: #3e4c59;
-  --scrim: rgb(27 36 48 / 0.45);
-  --shadow-float: 0 16px 40px rgb(27 36 48 / 0.16);
-  --radius-control: 6px;
-  --radius-panel: 10px;
-  --radius-float: 14px;
+  --bg: #f4f0e8;
+  --surface: #fbf8f3;
+  --surface-raised: #ffffff;
+  --border: #e3d9cc;
+  --text: #1c1915;
+  --muted: #4a433b;
+  --primary: #1e3f34;
+  --primary-press: #142b24;
+  --on-primary: #f7f3eb;
+  --accent: #8a6424;
+  --accent-wash: #f8f1e0;
+  --success: #176b42;
+  --success-wash: #e6f3ec;
+  --warning: #8a4514;
+  --warning-wash: #f8eadc;
+  --danger: #8d2f2f;
+  --danger-wash: #f8e6e4;
+  --focus: #1e3f34;
+  --disabled-fill: #e7e1d8;
+  --disabled-text: #4a433b;
+  --scrim: rgb(28 25 21 / 0.46);
+  --shadow-1: 0 1px 2px rgb(28 25 21 / 0.05), 0 1px 1px rgb(28 25 21 / 0.04);
+  --shadow-2: 0 8px 20px rgb(28 25 21 / 0.06), 0 1px 2px rgb(28 25 21 / 0.04);
+  --shadow-3: 0 18px 40px rgb(28 25 21 / 0.14), 0 2px 6px rgb(28 25 21 / 0.06);
+  --radius-control: 10px;
+  --radius-panel: 16px;
+  --radius-float: 16px;
   --radius-chip: 999px;
   --space: 4px;
-  --content: 1120px;
-  --sidebar: 248px;
-  --font-sans-stack: var(--font-poppins), "Segoe UI", Helvetica, Arial, sans-serif;
-  --font-serif-stack: var(--font-poppins), "Segoe UI", Helvetica, Arial, sans-serif;
-  --motion-accordion: 160ms;
-  --motion-stamp: 180ms;
-  --motion-drawer: 180ms;
+  --content: 1200px;
+  --sidebar: 264px;
+  --font-sans-stack: var(--font-sans), "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-poppins: var(--font-sans);
+  --motion: 180ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --motion-accordion: var(--motion);
+  --motion-stamp: var(--motion);
+  --motion-drawer: 220ms;
+  --ink: var(--text);
+  --ink-soft: var(--muted);
+  --plat: var(--bg);
+  --blueprint: var(--primary);
+  --blueprint-press: var(--primary-press);
+  --rule: var(--border);
+  --line: var(--border);
+  --attention: var(--accent);
+  --attention-text: var(--warning);
+  --attention-wash: var(--warning-wash);
+  --fieldstone: var(--muted);
+  --leaf: var(--success);
+  --leaf-wash: var(--success-wash);
+  --shadow-float: var(--shadow-3);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141210;
+  --surface: #1e1b18;
+  --surface-raised: #28241f;
+  --border: #3d362e;
+  --text: #f6f1e8;
+  --muted: #e4d8c8;
+  --primary: #6eae96;
+  --primary-press: #8fc4ae;
+  --on-primary: #10241c;
+  --accent: #e3c27a;
+  --accent-wash: #3a3020;
+  --success: #8dceb0;
+  --success-wash: #1a2e26;
+  --warning: #f0c08a;
+  --warning-wash: #3a2a1c;
+  --danger: #f0b0aa;
+  --danger-wash: #3a2220;
+  --focus: #e3c27a;
+  --disabled-fill: #2a2622;
+  --disabled-text: #e4d8c8;
+  --scrim: rgb(8 7 6 / 0.62);
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.28);
+  --shadow-2: 0 10px 24px rgb(0 0 0 / 0.32);
+  --shadow-3: 0 18px 44px rgb(0 0 0 / 0.46);
 }
 
 /*
-Contrast notes (WCAG AA, normal text):
-#E8590C on white is about 3.6:1, so it is never used for text or as a fill behind white text.
-#B93E00 on white is about 5.7:1. White on #B93E00 clears AA. White on #1D4E89 clears AA.
-#2E7D4F, #5B6B7A, and #1B2430 on white and on #F2F4F1 clear AA.
-#3E4C59 on #E4E8E2 clears AA for disabled controls.
+AA, both themes. Gold is a border, icon, and sparkline stroke, never body text.
+Light: #1c1915 and #4a433b on #f4f0e8 / #fbf8f3. #f7f3eb on #1e3f34 and #142b24.
+#8a4514, #176b42, #8d2f2f on #fbf8f3.
+Dark: #f6f1e8 and #e4d8c8 on #141210 / #1e1b18. #10241c on #6eae96 and #8fc4ae.
+#f0c08a, #8dceb0, #f0b0aa on #1e1b18. Focus ring #e3c27a on #141210.
 */

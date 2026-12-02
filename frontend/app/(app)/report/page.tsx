@@ -1,13 +1,7 @@
+import { FileBarChart } from "lucide-react";
+
+import { Soon } from "../../components/soon";
+
 export default function ReportPage() {
-  return (
-    <div className="stack">
-      <header className="page-head">
-        <h1>Report</h1>
-      </header>
-      <div className="empty">
-        <h2>No report yet</h2>
-        <p>A report is created from a finished crawl. Nothing has been crawled.</p>
-      </div>
-    </div>
-  );
+  return <Soon icon={<FileBarChart size={22} />} title="Report" body="A written report is planned from a finished crawl. This page stays out of the navigation until a report can be opened." />;
 }

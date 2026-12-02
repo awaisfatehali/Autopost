@@ -1,13 +1,7 @@
+import { Mail } from "lucide-react";
+
+import { Soon } from "../../components/soon";
+
 export default function EmailPage() {
-  return (
-    <div className="stack">
-      <header className="page-head">
-        <h1>Weekly email</h1>
-      </header>
-      <div className="empty">
-        <h2>No weekly email yet</h2>
-        <p>The weekly note is sent after a crawl. Nothing is queued.</p>
-      </div>
-    </div>
-  );
+  return <Soon icon={<Mail size={22} />} title="Weekly email" body="A weekly note is planned after a crawl finishes. Nothing is queued, and this page stays out of the navigation until it can send one." />;
 }

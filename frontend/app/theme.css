@@ -277,6 +277,7 @@ dialog.command-dialog { position: fixed; top: 18%; left: 50%; transform: transla
   .record-nav { position: static; flex-direction: row; overflow-x: auto; }
   .record-nav a { white-space: nowrap; }
   .save-bar { bottom: 72px; flex-wrap: wrap; }
+  .theme-pair { grid-template-columns: 1fr; }
 }
 .gate {
   min-height: 100vh;
@@ -357,6 +358,10 @@ tr.is-selected { background: color-mix(in srgb, var(--primary) 10%, transparent)
 .swatch-field { display: flex; gap: 8px; align-items: center; }
 .swatch-field input[type="color"] { width: 40px; height: 36px; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: transparent; }
 .brand-preview { display: flex; justify-content: space-between; align-items: center; min-height: 72px; padding: 16px; border-radius: 16px; }
+.planned { display: flex; gap: 16px; align-items: flex-start; animation: dash-rise 200ms var(--ease) both; }
+.planned-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--accent-wash); color: var(--text); }
+.theme-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.theme-frame { padding: 16px; border-radius: 16px; background: var(--bg); color: var(--text); border: 1px solid var(--border); }
 @media (max-width: 759px) {
   .gate { grid-template-columns: 1fr; }
   .gate-brand { gap: 8px; padding: 20px 16px 16px; }

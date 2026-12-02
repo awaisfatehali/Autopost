@@ -14,14 +14,14 @@ import { EmptyState, ErrorState, SkeletonBlock } from "../ui/states";
 import type { FixPhase } from "../ui/types";
 
 const swatches = [
-  ["Ink", "#1B2430", "#F2F4F1"],
-  ["Plat", "#1B2430", "#F2F4F1"],
-  ["Surface", "#1B2430", "#FFFFFF"],
-  ["Blueprint", "#FFFFFF", "#1D4E89"],
-  ["Attention text", "#B93E00", "#FFFFFF"],
-  ["Flag mark", "#E8590C", "#FFFFFF"],
-  ["Fieldstone", "#5B6B7A", "#FFFFFF"],
-  ["Leaf", "#2E7D4F", "#FFFFFF"],
+  ["Page", "var(--bg)", "var(--text)"],
+  ["Surface", "var(--surface-raised)", "var(--text)"],
+  ["Primary", "var(--primary)", "var(--on-primary)"],
+  ["Accent", "var(--accent)", "var(--bg)"],
+  ["Success", "var(--success)", "var(--bg)"],
+  ["Warning", "var(--warning)", "var(--bg)"],
+  ["Danger", "var(--danger)", "var(--bg)"],
+  ["Muted", "var(--surface)", "var(--muted)"],
 ];
 
 export function DesignGallery() {
@@ -42,9 +42,16 @@ export function DesignGallery() {
       </header>
       <section className="catalog-block">
         <h2>Color</h2>
-        <div className="swatch-row">
-          {swatches.map(([name, color, background]) => (
-            <div key={name} className="swatch" style={{ color, background }}>{name}</div>
+        <div className="theme-pair">
+          {(["light", "dark"] as const).map((theme) => (
+            <div key={theme} className="theme-frame" data-theme={theme}>
+              <p className="dash-label">{theme}</p>
+              <div className="swatch-row">
+                {swatches.map(([name, color, background]) => (
+                  <div key={name} className="swatch" style={{ color, background }}>{name}</div>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       </section>
