@@ -7,8 +7,12 @@ import { api, errorMessage } from "../lib/api";
 import { shipAction } from "../lib/fixable";
 import { type FixView } from "./fix-review";
 import { Button } from "./ui/button";
+import { TextField } from "./ui/fields";
+import { Dialog } from "./ui/overlay";
 import { StatusChip } from "./ui/status";
-import { EmptyState, ErrorState, SkeletonBlock } from "./ui/states";
+import { EmptyState, ErrorState } from "./ui/states";
+import { Stepper } from "./ui/stepper";
+import type { FixPhase } from "./ui/types";
 import type { Tone } from "./ui/types";
 
 type Severity = "attention" | "improvement";
@@ -20,6 +24,12 @@ export function FixesPanel() {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [issuesReady, setIssuesReady] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("all");
+  const [preview, setPreview] = useState<Issue | null>(null);
+  const [step, setStep] = useState<FixPhase>("draft");
+  const [running, setRunning] = useState(false);
+  const [draftedFix, setDraftedFix] = useState<FixView | null>(null);
   const [scanReady, setScanReady] = useState(false);
   const [scanMessage, setScanMessage] = useState("Run and confirm the repo scan first.");
   const [scanBusy, setScanBusy] = useState("");
@@ -140,26 +150,37 @@ export function FixesPanel() {
 
   async function acceptAndOpen(ruleId: string) {
     setBusyRule(ruleId);
+    setRunning(true);
+    setStep("draft");
     setMessage("");
     const drafted = await api("/api/fixes/draft", "POST", { ruleId }, { progress: "Drafting the fix from the crawl." });
     if (!drafted.ok || !isRecord(drafted.data) || !isFix(drafted.data.fix) || typeof drafted.data.fix.contentHash !== "string") {
       setBusyRule("");
+      setRunning(false);
       return;
     }
+    setDraftedFix(drafted.data.fix);
+    setStep("approved");
     const approved = await api("/api/fixes/approve", "POST", { fixId: drafted.data.fix.fixId, hash: drafted.data.fix.contentHash }, { silent: true });
     if (!approved.ok || !isRecord(approved.data) || !isFix(approved.data.fix)) {
       setBusyRule("");
+      setRunning(false);
       feedback.error({ title: "The fix was not approved", message: errorMessage(approved.data, "The fix was not approved."), next: "Draft it again." });
       return;
     }
+    setStep("pr");
     const opened = await api("/api/fixes/open", "POST", { fixId: drafted.data.fix.fixId }, { progress: "Opening the pull request." });
     if (!opened.ok || !isRecord(opened.data) || !isFix(opened.data.fix)) {
       setBusyRule("");
+      setRunning(false);
       load();
       return;
     }
+    setStep("merged");
     const merged = await api("/api/fixes/merge", "POST", { fixId: drafted.data.fix.fixId }, { progress: "Merging the pull request.", silent: true });
     setBusyRule("");
+    setRunning(false);
+    setPreview(null);
     const pullUrl = typeof opened.data.fix.pullUrl === "string" ? opened.data.fix.pullUrl : undefined;
     if (!merged.ok) {
       feedback.warning({ title: "The pull request is open", message: errorMessage(merged.data, "GitHub opened the pull request, but it was not merged."), next: "Use Merge pull request on this page, or merge it on GitHub.", action: pullUrl ? { label: "View pull request", href: pullUrl } : undefined });
@@ -176,22 +197,40 @@ export function FixesPanel() {
 
   if (fixes === null || !issuesReady) {
     return (
-      <div className="stack" aria-busy="true">
-        <h1>Fixes</h1>
-        <SkeletonBlock />
-        <SkeletonBlock />
+      <div className="fix-page" aria-busy="true" aria-label="Loading fixes">
+        <div className="dash-card dash-skel" data-shape="bar"><span /><span /><span /></div>
+        <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
       </div>
     );
   }
 
-  const visibleIssues = issues.filter((issue) => filter === "all" || issue.severity === filter);
+  const visibleIssues = issues.filter((issue) => {
+    if (filter !== "all" && issue.severity !== filter) return false;
+    const existing = fixes.find((fix) => fix.ruleId === issue.ruleId) ?? null;
+    const complete = existing !== null && (existing.state === "merged" || existing.confirmation === "fixed");
+    if (status === "complete" && !complete) return false;
+    if (status === "open" && complete) return false;
+    if (status === "pr" && existing?.state !== "pr_open") return false;
+    const haystack = `${issue.title} ${issue.why} ${issue.pages.join(" ")}`.toLowerCase();
+    return query.trim().length === 0 || haystack.includes(query.trim().toLowerCase());
+  }).sort((left, right) => Number(right.severity === "attention") - Number(left.severity === "attention"));
   const severityByRule = new Map(issues.map((issue) => [issue.ruleId, issue.severity]));
   const visibleFixes = fixes.filter((fix) => filter === "all" || severityByRule.get(fix.ruleId) === filter);
 
+  const criticalCount = issues.filter((issue) => issue.severity === "attention").length;
+  const improveCount = issues.filter((issue) => issue.severity === "improvement").length;
+  const groups = [
+    { id: "attention" as const, label: "Critical", items: visibleIssues.filter((issue) => issue.severity === "attention") },
+    { id: "improvement" as const, label: "Improvements", items: visibleIssues.filter((issue) => issue.severity === "improvement") },
+  ];
+
   return (
-    <div className="stack">
-      <header className="page-head">
-        <h1>Fixes</h1>
+    <div className="fix-page">
+      <header className="dash-head">
+        <div>
+          <h1>Fixes</h1>
+          <p className="dash-meta">{criticalCount} critical, {improveCount} improvements</p>
+        </div>
         <div className="row">
           <Button disabled={scanBusy.length > 0} onClick={() => void runRepoScan()}>{scanBusy === "run" ? "Scanning the repository" : "Run repo scan"}</Button>
           <Button variant="secondary" disabled={scanBusy.length > 0} onClick={() => void confirmRepoScan()}>{scanBusy === "confirm" ? "Confirming the scan" : "Confirm scan"}</Button>
@@ -209,52 +248,47 @@ export function FixesPanel() {
           </div>
         )}
         {issues.length === 0 ? <EmptyState title="No fixable crawl issues">Run a crawl. Issues that can be fixed in the repository show up here.</EmptyState> : (
-          <div className="chip-scroll" role="group" aria-label="Filter fixes">
-            <FilterChip selected={filter === "all"} onClick={() => setFilter("all")}>{`All ${issues.length}`}</FilterChip>
-            <FilterChip selected={filter === "attention"} onClick={() => setFilter("attention")}>{`Critical ${issues.filter((issue) => issue.severity === "attention").length}`}</FilterChip>
-            <FilterChip selected={filter === "improvement"} onClick={() => setFilter("improvement")}>{`Improvements ${issues.filter((issue) => issue.severity === "improvement").length}`}</FilterChip>
+          <div className="fix-filters">
+            <TextField label="Search" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <div className="chip-scroll" role="group" aria-label="Filter fixes">
+              <FilterChip selected={filter === "all"} onClick={() => setFilter("all")}>{`All ${issues.length}`}</FilterChip>
+              <FilterChip selected={filter === "attention"} onClick={() => setFilter("attention")}>{`Critical ${criticalCount}`}</FilterChip>
+              <FilterChip selected={filter === "improvement"} onClick={() => setFilter("improvement")}>{`Improvements ${improveCount}`}</FilterChip>
+              <FilterChip selected={status === "open"} onClick={() => setStatus(status === "open" ? "all" : "open")}>Open</FilterChip>
+              <FilterChip selected={status === "pr"} onClick={() => setStatus(status === "pr" ? "all" : "pr")}>Pull request</FilterChip>
+              <FilterChip selected={status === "complete"} onClick={() => setStatus(status === "complete" ? "all" : "complete")}>Complete</FilterChip>
+              {filter !== "all" || status !== "all" || query.length > 0 ? <Button variant="quiet" size="sm" onClick={() => { setFilter("all"); setStatus("all"); setQuery(""); }}>Clear all</Button> : null}
+            </div>
           </div>
         )}
-        {issues.length > 0 && visibleIssues.length === 0 ? <p>{filter === "attention" ? "No critical issues in the latest crawl." : "No improvements in the latest crawl."}</p> : null}
-        {visibleIssues.length > 0 ? (
-          <div className="ledger-wrap">
-            <table className="ledger data-table">
-              <thead>
-                <tr>
-                  <th scope="col">Issue</th>
-                  <th scope="col" className="tight">Type</th>
-                  <th scope="col">What needs attention</th>
-                  <th scope="col">How to fix it</th>
-                  <th scope="col" className="tight">Pages</th>
-                  <th scope="col" className="tight">Status</th>
-                  <th scope="col" className="tight">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleIssues.map((issue) => {
-                  const existing = fixes.find((fix) => fix.ruleId === issue.ruleId) ?? null;
-                  const action = shipAction(issue.ruleId, existing?.state ?? null, scanReady);
-                  const complete = existing !== null && (existing.state === "merged" || existing.confirmation === "fixed");
-                  return (
-                    <tr key={issue.ruleId}>
-                      <th scope="row">{issue.title}</th>
-                      <td className="tight">{issue.severity === "attention" ? "Critical" : "Improvement"}</td>
-                      <td>{issue.why}</td>
-                      <td>{issue.how}</td>
-                      <td className="tight">{issue.pages.length}</td>
-                      <td className="tight">{existing !== null ? <StatusChip tone={toneOf(existing)}>{labelOf(existing)}</StatusChip> : <StatusChip tone={issue.severity === "attention" ? "attention" : "improve"}>Open</StatusChip>}</td>
-                      <td className="tight">
-                        {complete ? <span className="saved-mark">Fix applied</span> : action.kind === "ship" ? (
-                          <Button disabled={busyRule === issue.ruleId} onClick={() => void acceptAndOpen(issue.ruleId)}>{busyRule === issue.ruleId ? "Merging" : action.label}</Button>
-                        ) : action.kind === "blocked" ? null : <span>{action.label}</span>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
+        {issues.length > 0 && visibleIssues.length === 0 ? <p>Nothing matches these filters.</p> : null}
+        {groups.map((group) => group.items.length === 0 ? null : (
+          <details key={group.id} className="fix-group" open>
+            <summary>{group.label} <StatusChip tone={group.id === "attention" ? "attention" : "improve"} mark={false}>{String(group.items.length)}</StatusChip></summary>
+            <ul className="fix-list">
+              {group.items.map((issue) => {
+                const existing = fixes.find((fix) => fix.ruleId === issue.ruleId) ?? null;
+                const action = shipAction(issue.ruleId, existing?.state ?? null, scanReady);
+                const complete = existing !== null && (existing.state === "merged" || existing.confirmation === "fixed");
+                const path = issue.pages[0] ?? "";
+                return (
+                  <li key={issue.ruleId} className="dash-card fix-card">
+                    <i className={issue.severity === "attention" ? "dot is-attention" : "dot is-improve"} aria-hidden="true" />
+                    <div>
+                      <h3>{issue.title}</h3>
+                      <p className="dash-url" title={path}>{path}</p>
+                      <p className="dash-note">{issue.why}</p>
+                    </div>
+                    {existing !== null ? <StatusChip tone={toneOf(existing)}>{labelOf(existing)}</StatusChip> : <StatusChip tone={issue.severity === "attention" ? "attention" : "improve"}>Open</StatusChip>}
+                    {complete ? <span className="saved-mark">Fix applied</span> : action.kind === "ship" ? (
+                      <Button size="sm" disabled={busyRule === issue.ruleId} onClick={() => { setDraftedFix(null); setStep("draft"); setPreview(issue); }}>{busyRule === issue.ruleId ? "Applying this fix" : action.label}</Button>
+                    ) : action.kind === "blocked" ? <span>{scanMessage}</span> : <span>{action.label}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        ))}
       </section>
       {visibleFixes.length === 0 ? null : (
         <section className="stack">
@@ -275,11 +309,11 @@ export function FixesPanel() {
                   const known = issues.find((issue) => issue.ruleId === fix.ruleId);
                   return (
                     <tr key={fix.fixId}>
-                      <th scope="row">{known?.title ?? "Saved fix"}</th>
-                      <td>{known?.why ?? "This change is already saved."}</td>
-                      <td className="tight">{fix.pages.length}</td>
-                      <td className="tight"><StatusChip tone={toneOf(fix)}>{labelOf(fix)}</StatusChip></td>
-                      <td>
+                      <th scope="row" data-label="Fix">{known?.title ?? "Saved fix"}</th>
+                      <td data-label="What needs attention">{known?.why ?? "This change is already saved."}</td>
+                      <td className="tight" data-label="Pages">{fix.pages.length}</td>
+                      <td className="tight" data-label="Status"><StatusChip tone={toneOf(fix)}>{labelOf(fix)}</StatusChip></td>
+                      <td data-label="Action">
                         <div className="row">
                           <Button variant="secondary" onClick={() => void openDetail(fix)}>View changes</Button>
                           {fix.pullUrl !== null ? <a href={fix.pullUrl}>View pull request</a> : null}
@@ -313,6 +347,29 @@ export function FixesPanel() {
           ) : null}
         </section>
       )}
+      <Dialog open={preview !== null} title={preview?.title ?? "Apply this fix"} onClose={() => { if (!running) setPreview(null); }} dismissible={!running}>
+        {preview !== null ? (
+          <div className="stack">
+            <p>{preview.how}</p>
+            <Stepper phase={running ? step : "draft"} />
+            {draftedFix !== null ? draftedFix.files.map((file) => (
+              <div key={file.path} className="diff" aria-label={`Changes in ${file.path}`}>
+                <div className="diff-path">{file.path}</div>
+                {file.lines.map((line, index) => (
+                  <div key={`${line.kind}-${index}`} className={`diff-line is-${line.kind}`}>
+                    <span className="diff-mark">{line.kind === "add" ? "+" : line.kind === "del" ? "−" : line.kind === "skip" ? "…" : " "}</span>
+                    <span>{line.text}</span>
+                  </div>
+                ))}
+              </div>
+            )) : <p className="dash-note">Confirm to draft the change. The before and after lines appear here as soon as the draft is ready, then the same steps approve it, open the pull request, and merge it.</p>}
+            <div className="row">
+              <Button variant="secondary" disabled={running} onClick={() => setPreview(null)}>Cancel</Button>
+              <Button loading={running} disabled={running} onClick={() => void acceptAndOpen(preview.ruleId)}>{running ? "Applying this fix" : "Confirm"}</Button>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
     </div>
   );
 }
