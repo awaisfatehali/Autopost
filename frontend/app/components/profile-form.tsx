@@ -4,11 +4,10 @@ import { useEffect, useState } from "react";
 
 import { Check } from "lucide-react";
 
-import { Pill } from "./pill";
 import { api, errorMessage } from "../lib/api";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/overlay";
-import { SkeletonBlock } from "./ui/states";
+import { StatusChip } from "./ui/status";
 
 type Handle = { platform: string; handle: string; profileUrl: string };
 type Profile = {
@@ -38,7 +37,7 @@ type Profile = {
 
 const empty: Profile = {
   businessName: "",
-  brandColors: { primary: "#0f1b2d", secondary: "#c2410c" },
+  brandColors: { primary: "#1e3f34", secondary: "#8a6424" },
   services: [],
   locations: [],
   serviceAreas: [],
@@ -67,11 +66,13 @@ export function ProfileForm() {
   const [ignoreRobots, setIgnoreRobots] = useState(false);
   const [confirmRobots, setConfirmRobots] = useState(false);
   const [ready, setReady] = useState(false);
+  const [baseline, setBaseline] = useState("");
 
   useEffect(() => {
     void api("/api/profile", "GET").then((result) => {
       if (isRecord(result.data) && isProfile(result.data.profile)) {
         setProfile(result.data.profile);
+        setBaseline(JSON.stringify(result.data.profile));
         setExists(true);
         setIgnoreRobots(result.data.profile.ignoreRobots === true);
       }
@@ -100,6 +101,7 @@ export function ProfileForm() {
     void api("/api/profile", "PUT", body, { success: { title: "Profile saved", message: "Your profile is saved.", next: "Later AI tasks will follow these facts." } }).then((result) => {
       if ((result.status === 200 || result.status === 201) && isRecord(result.data) && isProfile(result.data.profile)) {
         setProfile(result.data.profile);
+        setBaseline(JSON.stringify(result.data.profile));
         setExists(true);
         setErrors({});
         return;
@@ -110,23 +112,25 @@ export function ProfileForm() {
 
   if (!ready) {
     return (
-      <div className="stack" aria-busy="true">
-        <h1>Client profile</h1>
-        <SkeletonBlock />
-        <SkeletonBlock />
+      <div className="record" aria-busy="true" aria-label="Loading profile">
+        <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
+        <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
       </div>
     );
   }
 
   const savedMark = exists;
+  const dirty = baseline.length === 0 || JSON.stringify(profile) !== baseline;
 
   return (
-    <div className="stack compact-form">
-      <div className="row">
-        <h1>Client profile</h1>
-        {exists ? <span className="saved-mark"><Check size={16} aria-hidden="true" /> Saved</span> : <Pill tone="attention">Not saved</Pill>}
-      </div>
-      <p className="quiet">Every later AI task must follow this profile. Facts outside the allowed list are not permitted.</p>
+    <div className="record">
+      <header className="dash-head">
+        <div>
+          <h1>Client profile</h1>
+          <p className="dash-meta">Every later AI task must follow this profile. Facts outside the allowed list are not permitted.</p>
+        </div>
+        {dirty ? <StatusChip tone="attention">Unsaved changes</StatusChip> : exists ? <span className="saved-mark"><Check size={16} aria-hidden="true" /> Saved</span> : <StatusChip tone="unknown">Not saved</StatusChip>}
+      </header>
       <label className="switch">
         <input
           type="checkbox"
@@ -157,7 +161,16 @@ export function ProfileForm() {
           });
         }}>Turn it on</Button>
       </Dialog>
-      <section className="panel stack">
+      <div className="record-layout">
+      <nav className="record-nav" aria-label="Profile sections">
+        <a href="#target">Website</a>
+        <a href="#business">Business</a>
+        <a href="#brand">Brand</a>
+        <a href="#facts">Facts</a>
+        <a href="#social">Contact</a>
+      </nav>
+      <div className="record-main">
+      <section id="target" className="dash-card">
         <h2>Website target</h2>
         <p className="quiet">These fields identify the site. After the first save, use Change target. A new target is never compared with the previous site.</p>
         <div className="grid-2">
@@ -170,17 +183,27 @@ export function ProfileForm() {
         </div>
         {exists ? <ChangeTarget current={profile} onChanged={setProfile} /> : null}
       </section>
-      <section className="panel stack">
+      <section id="business" className="dash-card">
         <h2>Business</h2>
-        <Text label="Business name" value={profile.businessName} saved={savedMark && profile.businessName.length > 0} error={messageFor(errors, "businessName")} onChange={(value) => setProfile({ ...profile, businessName: value })} />
+        <Text label="Business name" hint="The name used in drafts and on the site." value={profile.businessName} saved={savedMark && profile.businessName.length > 0} error={messageFor(errors, "businessName")} onChange={(value) => setProfile({ ...profile, businessName: value })} />
+      </section>
+      <section id="brand" className="dash-card">
+        <h2>Brand</h2>
+        <div className="brand-preview" style={{ background: safeColor(profile.brandColors.primary, "#1e3f34"), color: "#f7f3eb" }}>
+          <strong>{profile.businessName || "Business name"}</strong>
+          <span style={{ color: safeColor(profile.brandColors.secondary, "#e3c27a") }}>Accent</span>
+        </div>
         <div className="grid-2">
-          <Text label="Primary color" value={profile.brandColors.primary} saved={savedMark && profile.brandColors.primary.length > 0} error={messageFor(errors, "brandColors.primary")} onChange={(value) => setProfile({ ...profile, brandColors: { ...profile.brandColors, primary: value } })} />
-          <Text label="Secondary color" value={profile.brandColors.secondary} saved={savedMark && profile.brandColors.secondary.length > 0} error={messageFor(errors, "brandColors.secondary")} onChange={(value) => setProfile({ ...profile, brandColors: { ...profile.brandColors, secondary: value } })} />
+          <ColorField label="Primary color" value={profile.brandColors.primary} saved={savedMark && profile.brandColors.primary.length > 0} error={messageFor(errors, "brandColors.primary")} onChange={(value) => setProfile({ ...profile, brandColors: { ...profile.brandColors, primary: value } })} />
+          <ColorField label="Secondary color" value={profile.brandColors.secondary} saved={savedMark && profile.brandColors.secondary.length > 0} error={messageFor(errors, "brandColors.secondary")} onChange={(value) => setProfile({ ...profile, brandColors: { ...profile.brandColors, secondary: value } })} />
         </div>
         <Lines label="Services" value={profile.services} saved={savedMark && profile.services.length > 0} error={messageFor(errors, "services")} onChange={(value) => setProfile({ ...profile, services: value })} />
         <Lines label="Locations" value={profile.locations} saved={savedMark && profile.locations.length > 0} error={messageFor(errors, "locations")} onChange={(value) => setProfile({ ...profile, locations: value })} />
         <Lines label="Service areas" value={profile.serviceAreas} saved={savedMark && profile.serviceAreas.length > 0} error={messageFor(errors, "serviceAreas")} onChange={(value) => setProfile({ ...profile, serviceAreas: value })} />
-        <Lines label="Target customers" value={[profile.targetCustomers]} saved={savedMark && profile.targetCustomers.length > 0} error={messageFor(errors, "targetCustomers")} onChange={(value) => setProfile({ ...profile, targetCustomers: value.join("\n") })} />
+      </section>
+      <section id="facts" className="dash-card">
+        <h2>Facts</h2>
+        <Lines label="Target customers" hint="Who the writing should speak to." value={[profile.targetCustomers]} saved={savedMark && profile.targetCustomers.length > 0} error={messageFor(errors, "targetCustomers")} onChange={(value) => setProfile({ ...profile, targetCustomers: value.join("\n") })} />
         <Lines label="Tone of voice" value={[profile.toneOfVoice]} saved={savedMark && profile.toneOfVoice.length > 0} error={messageFor(errors, "toneOfVoice")} onChange={(value) => setProfile({ ...profile, toneOfVoice: value.join("\n") })} />
         <Lines label="Facts the AI may claim" value={profile.allowedFacts} saved={savedMark && profile.allowedFacts.length > 0} error={messageFor(errors, "allowedFacts")} onChange={(value) => setProfile({ ...profile, allowedFacts: value })} />
         <Suggestions onAccept={setProfile} />
@@ -190,7 +213,7 @@ export function ProfileForm() {
         <Text label="Main call to action" value={profile.callToAction} saved={savedMark && profile.callToAction.length > 0} error={messageFor(errors, "callToAction")} onChange={(value) => setProfile({ ...profile, callToAction: value })} />
         <Lines label="Required disclaimers" value={[profile.disclaimers]} saved={savedMark && profile.disclaimers.length > 0} error={messageFor(errors, "disclaimers")} onChange={(value) => setProfile({ ...profile, disclaimers: value.join("\n") })} />
       </section>
-      <section className="panel stack">
+      <section id="social" className="dash-card">
         <h2>Social handles</h2>
         {profile.socialHandles.map((item, index) => (
           <div className="grid-2" key={index}>
@@ -206,7 +229,15 @@ export function ProfileForm() {
         ))}
         <button className="secondary" type="button" onClick={() => setProfile({ ...profile, socialHandles: [...profile.socialHandles, { platform: "facebook", handle: "", profileUrl: "" }] })}>Add handle</button>
       </section>
-      <button type="button" onClick={save}>{exists ? "Save profile" : "Create profile"}</button>
+      {dirty ? (
+        <div className="save-bar">
+          <span>Unsaved changes</span>
+          <Button type="button" variant="secondary" onClick={() => setProfile(baseline.length > 0 ? JSON.parse(baseline) as Profile : empty)}>Discard</Button>
+          <Button type="button" onClick={save}>{exists ? "Save profile" : "Create profile"}</Button>
+        </div>
+      ) : null}
+      </div>
+      </div>
     </div>
   );
 
@@ -298,24 +329,44 @@ function SavedMark() {
   return <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span>;
 }
 
-function Text({ label, value, onChange, disabled = false, error = "", saved = false }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; error?: string; saved?: boolean }) {
+function Text({ label, value, onChange, disabled = false, error = "", saved = false, hint = "" }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; error?: string; saved?: boolean; hint?: string }) {
   return (
     <label>
       <span className="label-row">{label}{saved && error.length === 0 ? <SavedMark /> : null}</span>
       <input value={value} disabled={disabled} aria-invalid={error.length > 0 || undefined} onChange={(event) => onChange(event.target.value)} />
       {error.length > 0 ? <span className="field-error">{error}</span> : null}
+      {hint.length > 0 ? <span className="field-hint">{hint}</span> : null}
     </label>
   );
 }
 
-function Lines({ label, value, onChange, error = "", saved = false }: { label: string; value: string[]; onChange: (value: string[]) => void; error?: string; saved?: boolean }) {
+function ColorField({ label, value, onChange, error = "", saved = false }: { label: string; value: string; onChange: (value: string) => void; error?: string; saved?: boolean }) {
+  const hex = /^#[0-9a-fA-F]{6}$/.test(value) ? value : "#1e3f34";
+  return (
+    <label>
+      <span className="label-row">{label}{saved && error.length === 0 ? <SavedMark /> : null}</span>
+      <span className="swatch-field">
+        <input type="color" aria-label={`${label} swatch`} value={hex} onChange={(event) => onChange(event.target.value)} />
+        <input value={value} aria-invalid={error.length > 0 || undefined} onChange={(event) => onChange(event.target.value)} />
+      </span>
+      {error.length > 0 ? <span className="field-error">{error}</span> : <span className="field-hint">Use a hex color. The preview updates as you type.</span>}
+    </label>
+  );
+}
+
+function Lines({ label, value, onChange, error = "", saved = false, hint = "" }: { label: string; value: string[]; onChange: (value: string[]) => void; error?: string; saved?: boolean; hint?: string }) {
   return (
     <label>
       <span className="label-row">{label}{saved && error.length === 0 ? <SavedMark /> : null}</span>
       <textarea value={value.join("\n")} aria-invalid={error.length > 0 || undefined} onChange={(event) => onChange(splitLines(event.target.value))} />
       {error.length > 0 ? <span className="field-error">{error}</span> : null}
+      {hint.length > 0 ? <span className="field-hint">{hint}</span> : <span className="field-hint">One item on each line.</span>}
     </label>
   );
+}
+
+function safeColor(value: string, fallback: string): string {
+  return /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback;
 }
 
 function splitLines(value: string): string[] {

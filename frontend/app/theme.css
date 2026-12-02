@@ -273,6 +273,10 @@ dialog.command-dialog { position: fixed; top: 18%; left: 50%; transform: transla
   .labeled-table td, .labeled-table th { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 6px 0; }
   .labeled-table td::before, .labeled-table th::before { content: attr(data-label); color: var(--muted); font-size: 13px; font-weight: 500; }
   .fix-card { grid-template-columns: auto minmax(0, 1fr); }
+  .record-layout { grid-template-columns: 1fr; }
+  .record-nav { position: static; flex-direction: row; overflow-x: auto; }
+  .record-nav a { white-space: nowrap; }
+  .save-bar { bottom: 72px; flex-wrap: wrap; }
 }
 .gate {
   min-height: 100vh;
@@ -341,6 +345,18 @@ tr.is-selected { background: color-mix(in srgb, var(--primary) 10%, transparent)
 .studio { grid-column: 2; grid-row: 1 / span 8; display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 340px); gap: 16px; align-items: start; }
 .studio > form { display: flex; flex-direction: column; gap: 12px; }
 .studio-preview-pane, .studio-side { display: flex; flex-direction: column; gap: 12px; }
+.record { display: flex; flex-direction: column; gap: 16px; }
+.record-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; }
+.record-nav { position: sticky; top: 80px; display: flex; flex-direction: column; gap: 4px; }
+.record-nav a { padding: 8px 12px; border-radius: 999px; color: var(--text); text-decoration: none; }
+.record-nav a:hover { background: var(--accent-wash); }
+.record-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.record-main > * { animation: dash-rise 200ms var(--ease) both; }
+.save-bar { position: sticky; bottom: 16px; display: flex; gap: 12px; align-items: center; justify-content: flex-end; padding: 12px 16px; border: 1px solid var(--border); border-radius: 16px; background: color-mix(in srgb, var(--surface-raised) 92%, transparent); box-shadow: var(--shadow-3); backdrop-filter: blur(12px); }
+.save-bar span { margin-right: auto; font-weight: 600; }
+.swatch-field { display: flex; gap: 8px; align-items: center; }
+.swatch-field input[type="color"] { width: 40px; height: 36px; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: transparent; }
+.brand-preview { display: flex; justify-content: space-between; align-items: center; min-height: 72px; padding: 16px; border-radius: 16px; }
 @media (max-width: 759px) {
   .gate { grid-template-columns: 1fr; }
   .gate-brand { gap: 8px; padding: 20px 16px 16px; }
