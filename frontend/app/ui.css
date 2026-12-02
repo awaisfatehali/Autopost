@@ -874,7 +874,7 @@ table.ledger.data-table { table-layout: auto; }
 
 .studio { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
 .studio-side { display: flex; flex-direction: column; gap: 16px; }
-.studio-preview { width: 100%; min-height: 240px; border: 1px solid var(--line); border-radius: 12px; background: white; }
+.studio-preview { width: 100%; min-height: 360px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-raised); }
 .topic-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .check-list, .claim-list, .source-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .audit-sheet { box-shadow: var(--shadow-float); }

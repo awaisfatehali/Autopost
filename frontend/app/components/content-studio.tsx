@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 
 import { api, errorMessage } from "../lib/api";
+import { useFeedback } from "./feedback";
 import { Button } from "./ui/button";
-import { ErrorState, SkeletonBlock } from "./ui/states";
+import { Dialog } from "./ui/overlay";
+import { EmptyState, ErrorState } from "./ui/states";
 import { StatusChip } from "./ui/status";
 import { FixReview, type FixView } from "./fix-review";
 import { NewPagesForm } from "./new-pages-form";
@@ -45,6 +47,9 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<FixView | null>(null);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [pane, setPane] = useState<"write" | "preview">("write");
+  const feedback = useFeedback();
   const path = kind === "blog" ? "/api/blog" : "/api/pages";
 
   useEffect(() => {
@@ -69,7 +74,7 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
   }, [path]);
 
   useEffect(() => {
-    if (!drafts.some((draft) => draft.chip === "researching" || draft.chip === "drafting")) {
+    if (!drafts.some((draft) => draft.chip === "researching" || draft.chip === "drafting" || draft.chip === "approved" || draft.chip === "pull request open")) {
       return;
     }
     let cancel = false;
@@ -101,6 +106,11 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
   }
 
   const current = drafts.find((draft) => draft.draftId === selected) ?? null;
+
+  function openDraft(draftId: string) {
+    setSelected(draftId);
+    window.setTimeout(() => document.getElementById("written-draft")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }
 
   async function suggest() {
     setBusy(true);
@@ -150,25 +160,44 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
 
   if (loading) {
     return (
-      <div className="stack" aria-busy="true">
-        <h1>{kind === "blog" ? "Blog" : "New pages"}</h1>
-        <SkeletonBlock />
-        <SkeletonBlock />
+      <div className="studio-shell" aria-busy="true" aria-label="Loading drafts">
+        <div className="dash-card dash-skel" data-shape="bar"><span /><span /><span /></div>
+        <div className="studio-panes">
+          <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
+          <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
+          <div className="dash-card dash-skel" data-shape="spark"><span /><span /><span /></div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="stack">
-      <header className="page-head">
+    <div className="studio-shell">
+      <header className="dash-head">
         <div>
           <h1>{kind === "blog" ? "Blog" : "New pages"}</h1>
-          <p className="quiet">{kind === "blog" ? "Write a short article, check the facts, then send it to the site." : "Add a page visitors can find. You review it before it goes live."}</p>
+          <p className="dash-meta">{kind === "blog" ? "Write a short article, check the facts, then send it to the site." : "Add a page visitors can find. You review it before it goes live."}</p>
         </div>
+        <StatusChip tone="unknown" mark={false}>{kind === "blog" ? "Blog" : "New page"}</StatusChip>
       </header>
+      <ol className="progress-row" aria-label="Writing progress">
+        {["Writing", "Ready to review", "Waiting to publish", "Complete"].map((label) => {
+          const currentLabel = current === null ? "" : statusLabel(current.chip);
+          const order = ["Writing", "Ready to review", "Waiting to publish", "Complete"];
+          const at = order.indexOf(currentLabel);
+          const index = order.indexOf(label);
+          const state = at < 0 ? "" : index < at ? "is-done" : index === at ? "is-current" : "";
+          return <li key={label} className={state} aria-current={index === at ? "step" : undefined}>{label}</li>;
+        })}
+      </ol>
       {failed.length > 0 ? <ErrorState title="The drafts could not be loaded" onRetry={() => void refresh()}>{failed}</ErrorState> : null}
+      <div className="studio-tabs" role="tablist" aria-label="Editor or preview">
+        <button type="button" className="btn btn-secondary btn-sm" aria-pressed={pane === "write"} onClick={() => setPane("write")}>Write</button>
+        <button type="button" className="btn btn-secondary btn-sm" aria-pressed={pane === "preview"} onClick={() => setPane("preview")}>Preview</button>
+      </div>
+      <div className={pane === "preview" ? "studio-panes is-preview" : "studio-panes is-write"}>
       {kind === "page" ? (
-        <NewPagesForm drafts={drafts} busy={busy} onWrite={(topic, type) => void write(topic, type)} onOpen={setSelected} />
+        <NewPagesForm drafts={drafts} busy={busy} onWrite={(topic, type) => void write(topic, type)} onOpen={openDraft} />
       ) : (
         <section className="panel stack compact-form">
           <h2>Start an article</h2>
@@ -181,8 +210,8 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
                 <tbody>
                   {topics.map((item) => (
                     <tr key={item}>
-                      <th scope="row">{item}</th>
-                      <td><Button variant="secondary" disabled={busy} onClick={() => void write(item)}>Write this</Button></td>
+                      <th scope="row" data-label="Topic">{item}</th>
+                      <td data-label="Action"><Button variant="secondary" disabled={busy} onClick={() => void write(item)}>Write this</Button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -199,7 +228,7 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
       )}
       <section className="stack">
         <h2>{kind === "blog" ? "Your articles" : "Pages in progress"}</h2>
-        {failed.length === 0 && drafts.length === 0 ? <p>{kind === "blog" ? "No articles yet. Suggest a topic or type one above." : "No pages in progress. Choose a page above to start one."}</p> : null}
+        {failed.length === 0 && drafts.length === 0 ? <EmptyState title={kind === "blog" ? "No articles yet" : "No pages in progress"}>{kind === "blog" ? "Suggest a topic or type one above." : "Choose a page above to start one."}</EmptyState> : null}
         {drafts.length > 0 ? (
           <div className="ledger-wrap">
             <table className="ledger data-table">
@@ -207,12 +236,12 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
               <tbody>
                 {drafts.map((draft) => (
                   <tr key={draft.draftId}>
-                    <th scope="row">{draft.topic}</th>
-                    <td>
+                    <th scope="row" data-label={kind === "blog" ? "Article" : "Page"}>{draft.topic}</th>
+                    <td data-label="Status">
                       <StatusChip tone={toneOf(draft.chip)}>{statusLabel(draft.chip)}</StatusChip>
                       {draft.chip === "failed" ? <p className="quiet">{failureLine(draft.failure)}</p> : null}
                     </td>
-                    <td><Button variant="secondary" onClick={() => setSelected(draft.draftId)}>Open</Button></td>
+                    <td data-label="Action"><Button variant="secondary" onClick={() => openDraft(draft.draftId)}>Open</Button></td>
                   </tr>
                 ))}
               </tbody>
@@ -221,14 +250,14 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
         ) : null}
       </section>
       {current !== null && current.chip === "failed" ? (
-        <section className="panel stack">
+        <section id="written-draft" className="panel stack">
           <h2>This page was not written</h2>
           <p>{failureLine(current.failure)}</p>
           <Button disabled={busy} onClick={() => void write(current.topic, current.pageType)}>Try again</Button>
         </section>
       ) : null}
       {current !== null && current.chip !== "researching" && current.chip !== "drafting" && current.chip !== "failed" ? (
-        <div className="studio">
+        <div id="written-draft" className="studio">
           <form className="stack" onSubmit={(event) => event.preventDefault()}>
             <label className="field">Title
               <input value={current.title} maxLength={60} onChange={(event) => setDrafts(update(current.draftId, { title: event.target.value }))} onBlur={() => void save({ title: current.title })} />
@@ -242,22 +271,30 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
             <label className="field">Body
               <textarea value={current.bodyHtml} rows={10} onChange={(event) => setDrafts(update(current.draftId, { bodyHtml: event.target.value }))} onBlur={() => void save({ bodyHtml: current.bodyHtml })} />
             </label>
-            <iframe className="studio-preview" title="Draft preview" sandbox="" srcDoc={preview(current)} />
             <label className="field"><input type="checkbox" checked={current.reviewed} onChange={(event) => { setDrafts(update(current.draftId, { reviewed: event.target.checked })); void save({ reviewed: event.target.checked }); }} /> I reviewed this content and the facts are correct</label>
-            <Button disabled={busy} onClick={() => void publish()}>Review changes</Button>
+            <div className="row studio-toolbar">
+              <Button disabled={busy} onClick={() => void write(current.topic, current.pageType)}>{busy ? "Working" : "Regenerate"}</Button>
+              <Button disabled={busy} onClick={() => {
+                void feedback.confirm({ title: "Send this draft for review?", message: "This prepares the draft and opens the pull request review.", next: "You still approve it before it is added to the site.", confirmLabel: "Review changes", cancelLabel: "Keep editing", destructive: false }).then((yes) => { if (yes) void publish(); });
+              }}>{busy ? "Preparing the draft" : "Review changes"}</Button>
+              <Button type="button" variant="secondary" onClick={() => setSourcesOpen(true)}>View source</Button>
+            </div>
           </form>
+          <aside className="studio-preview-pane">
+            <iframe className="studio-preview" title="Draft preview" sandbox="" srcDoc={preview(current)} />
+          </aside>
+          <Dialog open={sourcesOpen} title="Sources" className="source-dialog" onClose={() => setSourcesOpen(false)}>
+            {(current.questions ?? []).length > 0 ? <p>Questions people ask: {(current.questions ?? []).join(" ")}</p> : null}
+            {current.sources.length === 0 ? <p>No sources yet.</p> : (
+              <ul className="source-list">
+                {current.sources.map((source) => (
+                  <li key={source.url}><a href={source.url}>{source.url}</a><p>{new Date(source.fetchedAt).toLocaleDateString()} {source.quote}</p></li>
+                ))}
+              </ul>
+            )}
+            <div className="row"><Button type="button" variant="secondary" onClick={() => setSourcesOpen(false)}>Close</Button></div>
+          </Dialog>
           <aside className="studio-side">
-            <section className="panel">
-              <h2>Sources</h2>
-              {(current.questions ?? []).length > 0 ? <p>Questions people ask: {(current.questions ?? []).join(" ")}</p> : null}
-              {current.sources.length === 0 ? <p>No sources yet.</p> : (
-                <ul className="source-list">
-                  {current.sources.map((source) => (
-                    <li key={source.url}><a href={source.url}>{source.url}</a><p>{new Date(source.fetchedAt).toLocaleDateString()} {source.quote}</p></li>
-                  ))}
-                </ul>
-              )}
-            </section>
             <section className="panel">
               <h2>Checks</h2>
               <ul className="check-list">
@@ -282,10 +319,17 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
           </aside>
         </div>
       ) : null}
-      {current !== null && (current.chip === "researching" || current.chip === "drafting") ? <p role="status">This draft is still being written. The page updates when it is ready.</p> : null}
+      {current !== null && (current.chip === "researching" || current.chip === "drafting") ? (
+        <section id="written-draft" className="dash-card" role="status" aria-busy="true">
+          <h2>Writing this draft</h2>
+          <p className="dash-note">This draft is still being written. The page updates when it is ready.</p>
+          <div className="dash-skel" data-shape="rows"><span /><span /><span /></div>
+        </section>
+      ) : null}
       {current?.failure && current.chip !== "failed" ? <ErrorState title="The draft failed">{current.failure}</ErrorState> : null}
       {notice.length > 0 ? <p role="status">{notice}</p> : null}
-      {review !== null ? <FixReview fix={review} repo="" open onClose={() => setReview(null)} onChange={setReview} /> : null}
+      {review !== null ? <FixReview fix={review} repo="" open publishLabel="Add to website" onClose={() => setReview(null)} onChange={(fix) => { setReview(fix); if (fix.state === "merged" && selected !== null) setDrafts((rows) => rows.map((row) => row.draftId === selected ? { ...row, chip: "merged", fixId: fix.fixId } : row)); void refresh(); }} /> : null}
+      </div>
     </div>
   );
 }
@@ -296,7 +340,7 @@ function update(draftId: string, patch: Partial<Draft>) {
 
 function preview(draft: Draft): string {
   const body = draft.bodyHtml.replace(/<script\b[\s\S]*?<\/script>/gi, "");
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeText(draft.title)}</title></head><body><h1>${escapeText(draft.h1 || draft.title)}</h1>${body}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeText(draft.title)}</title><style>body{margin:0;padding:32px;background:#fbf8f3;color:#1c1915;font:16px/1.6 "Segoe UI",sans-serif}h1{font-size:28px;line-height:1.3;margin:0 0 16px}a{color:#1e3f34}</style></head><body><article><h1>${escapeText(draft.h1 || draft.title)}</h1>${body}</article></body></html>`;
 }
 
 function escapeText(value: string): string {
