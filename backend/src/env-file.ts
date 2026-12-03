@@ -20,8 +20,7 @@ export function loadEnvFile(file = path.resolve(process.cwd(), ".env")): void {
     if (eq <= 0) {
       continue;
     }
-    const rawKey = trimmed.slice(0, eq).trim();
-    const key = rawKey === "Gemini_API_KEY" ? "GEMINI_API_KEY" : rawKey;
+    const key = trimmed.slice(0, eq).trim();
     if (!/^[A-Z][A-Z0-9_]*$/.test(key)) {
       continue;
     }

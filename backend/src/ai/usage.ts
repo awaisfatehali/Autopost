@@ -9,8 +9,8 @@ export type UsageNumbers = {
 export function readUsage(body: unknown): UsageNumbers {
   const meta = record(record(body)?.usageMetadata);
   const usage = meta ?? (record(body) && record(record(body)?.usage) ? record(record(body)?.usage) : null);
-  const prompt = numberOrNull(usage?.promptTokenCount ?? usage?.prompt_tokens);
-  const completion = numberOrNull(usage?.candidatesTokenCount ?? usage?.completion_tokens);
+  const prompt = numberOrNull(usage?.promptTokenCount ?? usage?.prompt_tokens ?? usage?.input_tokens);
+  const completion = numberOrNull(usage?.candidatesTokenCount ?? usage?.completion_tokens ?? usage?.output_tokens);
   const cost = numberOrNull(usage?.cost);
   return {
     promptTokens: prompt,

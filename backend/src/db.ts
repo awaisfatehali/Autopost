@@ -63,9 +63,16 @@ export function releaseDb(): void {
   void previous?.close().catch(() => undefined);
 }
 
+const FALLBACK_DNS = ["1.1.1.1", "8.8.8.8"];
+
+export function dnsLookupFailed(error: unknown): boolean {
+  const code = typeof error === "object" && error !== null && "code" in error ? (error as { code?: unknown }).code : "";
+  return code === "EBADRESP" || code === "ESERVFAIL" || code === "ETIMEOUT" || code === "ECONNREFUSED" || code === "EAI_AGAIN" || code === "ENOTFOUND";
+}
+
 function mongoNetwork(error: unknown): boolean {
   const name = error instanceof Error ? error.name : "";
-  return name.startsWith("Mongo") && name !== "MongoServerError";
+  return (name.startsWith("Mongo") && name !== "MongoServerError") || dnsLookupFailed(error);
 }
 
 async function open(): Promise<Db> {
@@ -124,15 +131,29 @@ async function standardMongoUri(uri: string): Promise<string> {
     return uri;
   }
   const hostname = new URL(uri).hostname;
-  const found = await dnsWithin(lookupSrv(hostname), 4_000);
+  try {
+    const found = await dnsWithin(lookupSrv(hostname), 4_000);
+    if (found.records.length > 0) {
+      return mongodbSrvToStandard(uri, found.records, found.txt);
+    }
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === "MongoServerSelectionError";
+    if (!dnsLookupFailed(error) && !timedOut) {
+      throw error;
+    }
+  }
+  const found = await dnsWithin(lookupSrv(hostname, FALLBACK_DNS), 4_000);
   if (found.records.length === 0) {
     throw databaseDown();
   }
   return mongodbSrvToStandard(uri, found.records, found.txt);
 }
 
-function lookupSrv(hostname: string): Promise<{ records: SrvRecord[]; txt: string }> {
+function lookupSrv(hostname: string, servers?: readonly string[]): Promise<{ records: SrvRecord[]; txt: string }> {
   const resolver = new Resolver();
+  if (servers !== undefined) {
+    resolver.setServers([...servers]);
+  }
   const records = new Promise<SrvRecord[]>((resolve, reject) => {
     resolver.resolveSrv(`_mongodb._tcp.${hostname}`, (error, found) => {
       if (error) reject(error);

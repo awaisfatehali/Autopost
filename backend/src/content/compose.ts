@@ -46,7 +46,10 @@ export function insertBlogEntry(source: string, href: string, label: string, det
   const list = /<div\b[^>]*class="[^"]*\bpost-list\b[^"]*"[^>]*>/i.exec(cleaned);
   if (list?.index !== undefined) {
     const footerAt = /<footer\b/i.exec(cleaned)?.index ?? cleaned.length;
-    if (cleaned.slice(list.index, footerAt).includes(`href="${escapeHtml(href)}"`)) {
+    const listed = cleaned.slice(list.index, footerAt);
+    const plain = `href="${escapeHtml(href)}"`;
+    const anchored = `href="${escapeHtml(articleHref(href))}"`;
+    if (listed.includes(plain) || listed.includes(anchored)) {
       return cleaned;
     }
     const nl = lineEnding(cleaned);
@@ -58,12 +61,12 @@ export function insertBlogEntry(source: string, href: string, label: string, det
   const close = listClose(cleaned);
   if (close !== null) {
     const indent = indentAt(cleaned, close) || "  ";
-    const item = `${indent}<li><a href="${escapeHtml(href)}">${escapeHtml(label)}</a></li>${nl}`;
+    const item = `${indent}<li><a href="${escapeHtml(articleHref(href))}">${escapeHtml(label)}</a></li>${nl}`;
     return `${cleaned.slice(0, close)}${item}${cleaned.slice(close)}`;
   }
   const main = /<\/main>/i.exec(cleaned);
   if (main?.index !== undefined) {
-    const item = `  <li><a href="${escapeHtml(href)}">${escapeHtml(label)}</a></li>${nl}`;
+    const item = `  <li><a href="${escapeHtml(articleHref(href))}">${escapeHtml(label)}</a></li>${nl}`;
     return `${cleaned.slice(0, main.index)}${item}${cleaned.slice(main.index)}`;
   }
   return cleaned;
@@ -83,6 +86,51 @@ export function pageUrl(siteUrl: string, filePath: string, contentRoot: string):
   return preferredUrl(siteUrl, filePath, contentRoot);
 }
 
+export function rewriteRelativeUrls(html: string, templatePath: string, outputPath: string): string {
+  const fromDir = templatePath.split("/").slice(0, -1);
+  const toDir = outputPath.split("/").slice(0, -1);
+  const rewrite = (url: string): string => {
+    const value = url.trim();
+    if (value.length === 0 || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#|\/)/i.test(value)) {
+      return url;
+    }
+    const stack: string[] = [];
+    for (const part of [...fromDir, ...value.split("/")]) {
+      if (part.length === 0 || part === ".") {
+        continue;
+      }
+      if (part === "..") {
+        stack.pop();
+      } else {
+        stack.push(part);
+      }
+    }
+    let shared = 0;
+    while (shared < toDir.length && toDir[shared] === stack[shared]) {
+      shared += 1;
+    }
+    const relative = [...toDir.slice(shared).map(() => ".."), ...stack.slice(shared)].join("/");
+    return relative.length === 0 ? "." : relative;
+  };
+  return html
+    .replace(/\b(src|href)="([^"]*)"/gi, (_match, attr: string, url: string) => `${attr}="${rewrite(url)}"`)
+    .replace(/url\((['"]?)([^"')]+)\1\)/gi, (_match, quote: string, url: string) => `url(${quote}${rewrite(url.trim())}${quote})`);
+}
+
+function articleHref(href: string): string {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.includes("#")) {
+    return href;
+  }
+  return `${href}#article`;
+}
+
+function markArticle(openTag: string): string {
+  if (/\bid="article"/.test(openTag)) {
+    return openTag;
+  }
+  return openTag.replace(/<([a-z0-9]+)\b/i, '<$1 id="article" style="scroll-margin-top:84px"');
+}
+
 function replaceH1(source: string, h1: string): string {
   const current = /<h1\b[^>]*>[\s\S]*?<\/h1>/i.exec(source);
   if (current?.index === undefined) {
@@ -97,10 +145,9 @@ function replaceRegion(source: string, body: string, h1: string, lead: string): 
   if (region?.index !== undefined) {
     const close = new RegExp(`</${region[1]}>`, "i").exec(source.slice(region.index));
     if (close?.index !== undefined) {
-      const start = region.index + region[0].length;
       const end = region.index + close.index;
       const nl = lineEnding(source);
-      return `${source.slice(0, start)}${nl}${body}${nl}${source.slice(end)}`;
+      return `${source.slice(0, region.index)}${markArticle(region[0])}${nl}${body}${nl}${source.slice(end)}`;
     }
   }
   const nav = /<\/nav>/i.exec(source);
@@ -114,7 +161,7 @@ function replaceRegion(source: string, body: string, h1: string, lead: string): 
   const prose = /<div\b[^>]*class="[^"]*\bprose\b[^"]*"[^>]*>/i.exec(between);
   const nl = lineEnding(source);
   const block = hero !== null && section !== null && prose !== null
-    ? [hero[0], `<h1>${escapeHtml(h1)}</h1>`, `<p>${escapeHtml(lead)}</p>`, "</section>", section[0], prose[0], body, "</div>", "</section>"].join(nl)
+    ? [hero[0], `<h1>${escapeHtml(h1)}</h1>`, `<p>${escapeHtml(lead)}</p>`, "</section>", section[0], markArticle(prose[0]), body, "</div>", "</section>"].join(nl)
     : body;
   return `${source.slice(0, nav.index + nav[0].length)}${nl}${block}${nl}${source.slice(footer.index)}`;
 }
@@ -122,7 +169,7 @@ function replaceRegion(source: string, body: string, h1: string, lead: string): 
 function postCard(href: string, label: string, detail: { summary?: string; meta?: string; month?: string; day?: string }, indent: string, nl: string): string {
   const inner = `${indent}  `;
   const deep = `${inner}  `;
-  const link = escapeHtml(href);
+    const link = escapeHtml(articleHref(href));
   const title = escapeHtml(label);
   const summary = detail.summary === undefined || detail.summary.length === 0 ? "" : `${nl}${deep}<p>${escapeHtml(detail.summary)}</p>`;
   return [

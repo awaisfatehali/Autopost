@@ -195,7 +195,7 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
         <button type="button" className="btn btn-secondary btn-sm" aria-pressed={pane === "write"} onClick={() => setPane("write")}>Write</button>
         <button type="button" className="btn btn-secondary btn-sm" aria-pressed={pane === "preview"} onClick={() => setPane("preview")}>Preview</button>
       </div>
-      <div className={pane === "preview" ? "studio-panes is-preview" : "studio-panes is-write"}>
+      <div className={current === null ? "studio-panes is-idle" : pane === "preview" ? "studio-panes is-preview" : "studio-panes is-write"}>
       {kind === "page" ? (
         <NewPagesForm drafts={drafts} busy={busy} onWrite={(topic, type) => void write(topic, type)} onOpen={openDraft} />
       ) : (
@@ -228,7 +228,7 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
       )}
       <section className="stack">
         <h2>{kind === "blog" ? "Your articles" : "Pages in progress"}</h2>
-        {failed.length === 0 && drafts.length === 0 ? <EmptyState title={kind === "blog" ? "No articles yet" : "No pages in progress"}>{kind === "blog" ? "Suggest a topic or type one above." : "Choose a page above to start one."}</EmptyState> : null}
+        {failed.length === 0 && drafts.length === 0 ? <EmptyState title={kind === "blog" ? "No articles yet" : "No pages in progress"}>{kind === "blog" ? "Suggest a topic or type one to start an article." : "Choose a page to start one."}</EmptyState> : null}
         {drafts.length > 0 ? (
           <div className="ledger-wrap">
             <table className="ledger data-table">

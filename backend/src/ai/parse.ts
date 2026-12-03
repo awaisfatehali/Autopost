@@ -37,5 +37,5 @@ export function modelAllowed(model: string, allowPaid: boolean): boolean {
   if (allowPaid || name.endsWith(":free")) {
     return true;
   }
-  return /^gemini-[\w.-]*flash[\w.-]*$/i.test(name);
+  return !name.includes("/") && !name.startsWith("gemini-");
 }

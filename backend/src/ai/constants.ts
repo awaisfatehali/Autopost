@@ -1,9 +1,9 @@
 import type { TaskName } from "../env";
 
 export const DEFAULT_MODELS: Record<TaskName, string> = {
-  fast: "baidu/ernie-5.5-flash-preview:free",
-  writer: "baidu/ernie-5.5-flash-preview:free",
-  research: "baidu/ernie-5.5-flash-preview:free",
+  fast: "",
+  writer: "",
+  research: "",
 };
 
 export const DEFAULT_TIMEOUTS: Record<TaskName, number> = {

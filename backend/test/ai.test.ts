@@ -9,12 +9,28 @@ import { auditDocument } from "../src/logs/redact";
 const budget: BudgetState = { usedTokens: 0, usedCost: 0, tokenLimit: 1000, costLimit: 1 };
 
 test("valid JSON is accepted and a missing cost stays unknown", async () => {
+  let url = "";
+  let auth = "";
+  let sent = "";
   const result = await callModel({
     ...base(),
     budget,
-    fetchImpl: fake({ content: "{\"ok\":true}", usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 } }),
+    fetchImpl: (target, init) => {
+      url = String(target);
+      auth = new Headers(init?.headers).get("authorization") ?? "";
+      sent = String(init?.body ?? "");
+      return fake({ content: "{\"ok\":true}", usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 } })(target, init);
+    },
     accept: (value) => value.ok === true,
   });
+  assert.equal(url, "https://api.openai.com/v1/chat/completions");
+  assert.equal(auth, "Bearer test-key");
+  const body = JSON.parse(sent) as { max_completion_tokens?: number; max_tokens?: number; temperature?: number };
+  assert.equal(body.max_completion_tokens, 100);
+  assert.equal(body.max_tokens, undefined);
+  assert.equal(body.temperature, undefined);
+  assert.match(sent, /json_object/);
+  assert.equal(sent.includes("test-key"), false);
   assert.equal(result.ok, true);
   if (result.ok) {
     assert.equal(result.calls[0]?.usage.costState, "unknown");
@@ -47,6 +63,25 @@ test("malformed JSON is repaired once and an empty body is not success", async (
   assert.equal(empty.ok, false);
   if (!empty.ok) {
     assert.equal(empty.code, "malformed");
+  }
+});
+
+test("a missing OpenAI model is reported before any request", async () => {
+  let called = false;
+  const missing = await callModel({
+    ...base(),
+    model: "   ",
+    budget,
+    fetchImpl: () => {
+      called = true;
+      return Promise.reject(new Error("should not be called"));
+    },
+    accept: () => true,
+  });
+  assert.equal(called, false);
+  assert.equal(missing.ok, false);
+  if (!missing.ok) {
+    assert.equal(missing.message, "Set OPENAI_FAST_MODEL in the server environment.");
   }
 });
 
@@ -118,7 +153,7 @@ test("a provider rejection stays a plain sentence and hides the key", () => {
   assert.equal(message, "This model is unavailable right now. Choose another model in settings.");
   assert.equal(message.includes("sk-test"), false);
   assert.equal(providerMessage({ error: { message: "Model call failed: invalid request (400)" } }), "This model cannot run that request. Choose another model in settings.");
-  assert.equal(providerMessage({ error: { message: "You exceeded your current quota, please check your plan and billing details." } }), "Gemini has paused requests for this key. Wait a minute and try again.");
+  assert.equal(providerMessage({ error: { message: "You exceeded your current quota, please check your plan and billing details." } }), "OpenAI has paused requests for this key. Wait a minute and try again.");
 });
 
 test("known usage adds up and unknown cost does not", () => {

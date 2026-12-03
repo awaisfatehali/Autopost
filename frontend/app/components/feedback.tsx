@@ -56,7 +56,9 @@ export function useFeedback(): FeedbackApi {
 export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<FeedbackState>(emptyFeedback);
   const stateRef = useRef(state);
-  stateRef.current = state;
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
   const trigger = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -87,7 +89,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const api: FeedbackApi = {
     confirm: (input) => new Promise((resolve) => {
       rememberTrigger(trigger);
-      setState((current) => pushNotice(current, { ...toItem({ kind: "confirm", ...input, destructive: input.destructive !== false }), resolve }));
+      setState((current) => pushNotice(current, Object.assign(toItem({ kind: "confirm", ...input, destructive: input.destructive !== false }), { resolve })));
     }),
     success: (input) => reportNotice({ kind: "success", ...input }),
     error: (input) => reportNotice({ kind: "error", ...input }),
@@ -108,7 +110,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   return (
     <FeedbackContext.Provider value={api}>
       <FeedbackBoundary>{children}</FeedbackBoundary>
-      <FeedbackHost item={state.current as HostItem | null} onClose={close} />
+      <FeedbackHost key={state.current?.id ?? "closed"} item={state.current as HostItem | null} onClose={close} />
     </FeedbackContext.Provider>
   );
 }
@@ -151,10 +153,10 @@ function FeedbackHost({ item, onClose }: { item: HostItem | null; onClose: (resu
   const [details, setDetails] = useState(false);
   const [copied, setCopied] = useState(false);
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
   useEffect(() => {
-    setDetails(false);
-    setCopied(false);
+    closeRef.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
     if (item === null || item.action !== undefined || (item.kind !== "success" && item.kind !== "info")) {
       return;
     }

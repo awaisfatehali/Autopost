@@ -1,4 +1,5 @@
 import { Check, CircleHelp, Flag, PenLine } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Tone } from "./types";
 
 const marks: Record<Tone, { label: string; icon: typeof Flag }> = {
@@ -19,10 +20,18 @@ export function StatusMark({ tone, hideLabel = false }: { tone: Tone; hideLabel?
   );
 }
 
-export function StatusChip({ tone, children }: { tone: Tone; children?: string }) {
+export function StatusChip({
+  tone,
+  children,
+  mark = true,
+}: {
+  tone: Tone;
+  children?: ReactNode;
+  mark?: boolean;
+}) {
   return (
     <span className={`chip is-${tone}`}>
-      <StatusMark tone={tone} hideLabel={Boolean(children)} />
+      {mark ? <StatusMark tone={tone} hideLabel={children !== undefined && children !== null} /> : null}
       {children ?? null}
     </span>
   );

@@ -1,5 +1,5 @@
 import { clientNotices } from "./client-notices";
-import { reportNotice, reportProgress } from "./feedback-bridge";
+import { reportNotice, reportProgress, type BridgeNotice } from "./feedback-bridge";
 
 export type ApiSuccess = { title: string; message: string; next?: string; href?: string; actionLabel?: string };
 
@@ -81,7 +81,7 @@ export function errorMessage(data: unknown, fallback: string): string {
   return notice?.message ?? fallback;
 }
 
-function failureNotice(data: unknown, status: number, path: string): ReturnType<typeof noticeFrom> {
+function failureNotice(data: unknown, status: number, path: string): BridgeNotice {
   if (status === 401 && !path.endsWith("/auth/login")) {
     return {
       ...noticeFrom(clientNotices.session_expired, "session_expired", requestIdOf(data)),
@@ -90,8 +90,9 @@ function failureNotice(data: unknown, status: number, path: string): ReturnType<
   }
   const parsed = readFailure(data);
   if (parsed !== null) {
+    const kind = status >= 500 ? "error" : "warning";
     return {
-      kind: status >= 500 ? "error" : "warning",
+      kind,
       title: parsed.title,
       message: parsed.message,
       next: parsed.hint,

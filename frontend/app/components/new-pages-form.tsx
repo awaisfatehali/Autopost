@@ -112,15 +112,15 @@ export function NewPagesForm({
       </p>
       {ideas.length === 0 ? <p>The usual pages are already on the site. Add a custom page below.</p> : (
         <div className="ledger-wrap">
-          <table className="ledger data-table">
+          <table className="ledger data-table labeled-table">
             <thead><tr><th scope="col">Page</th><th scope="col">Why it helps</th><th scope="col">Address</th><th scope="col">Action</th></tr></thead>
             <tbody>
               {ideas.map((item) => (
                 <tr key={item.label}>
-                  <th scope="row">{item.label}</th>
-                  <td>{item.reason}</td>
-                  <td className="break-path">{item.address}</td>
-                  <td><Button type="button" variant="secondary" disabled={busy} onClick={() => writeTopic(item.label, item.pageType)}>Write this page</Button></td>
+                  <th scope="row" data-label="Page">{item.label}</th>
+                  <td data-label="Why it helps">{item.reason}</td>
+                  <td className="break-path" data-label="Address">{item.address}</td>
+                  <td data-label="Action"><Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => writeTopic(item.label, item.pageType)}>Write this page</Button></td>
                 </tr>
               ))}
             </tbody>

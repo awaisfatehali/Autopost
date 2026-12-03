@@ -38,12 +38,14 @@ export function FixReview({
   open,
   onClose,
   onChange,
+  publishLabel = "Open and merge",
 }: {
   fix: FixView;
   repo: string;
   open: boolean;
   onClose: () => void;
   onChange: (fix: FixView) => void;
+  publishLabel?: string;
 }) {
   const [selected, setSelected] = useState<string[]>(fix.folds);
   const [values, setValues] = useState<Record<string, string>>(Object.fromEntries(fix.files.map((file) => [file.path, fix.proposal ?? ""])));
@@ -166,7 +168,7 @@ export function FixReview({
       {message.length > 0 ? <p role="status">{message}</p> : null}
       <div className="row">
         <Button variant="secondary" disabled={busy || !actions.approveEnabled} onClick={() => void approve()}>Approve</Button>
-        <Button disabled={busy || !actions.openEnabled} onClick={() => void openPull()}>{busy ? "Merging the pull request" : "Open and merge"}</Button>
+        <Button disabled={busy || !actions.openEnabled} onClick={() => void openPull()}>{busy ? (publishLabel === "Add to website" ? "Adding to the website" : "Merging the pull request") : publishLabel}</Button>
         {fix.pullUrl !== null ? <a href={fix.pullUrl}>View pull request</a> : null}
       </div>
     </Drawer>

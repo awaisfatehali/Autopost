@@ -7,13 +7,12 @@ import { backoffMs } from "../src/jobs/model";
 import { claimJob } from "../src/jobs/claim";
 import { insertJob, jobs, listJobs } from "../src/store";
 import { workerPass } from "../src/worker/pass";
-import { schedulerDecision } from "../src/settings/schema";
+import { blogSlot } from "../src/settings/schema";
 
-test("backoff grows and the scheduler stays inactive", () => {
+test("backoff grows and a disabled blog clock does not run", () => {
   assert.equal(backoffMs(1), 30_000);
   assert.ok(backoffMs(2) > backoffMs(1));
-  assert.equal(schedulerDecision().run, false);
-  assert.equal(schedulerDecision().reason, "inactive_in_phase_0");
+  assert.equal(blogSlot({ enabled: false, day: "monday", time: "08:00", on: null }, "Asia/Karachi", new Date("2026-12-07T03:00:00.000Z")).due, false);
 });
 
 test("a worker claims one job, retries, and recovers a stale lock", { timeout: 120_000 }, async () => {

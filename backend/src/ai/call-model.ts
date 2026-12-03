@@ -42,11 +42,14 @@ export async function callModel(input: {
   if (stop !== "allow") {
     return { ok: false, code: "budget", message: "The daily AI budget has been reached.", calls: [] };
   }
+  if (input.model.trim().length === 0) {
+    return { ok: false, code: "unconfigured", message: missingModel(input.modelTask), calls: [] };
+  }
   if (!modelAllowed(input.model, input.allowPaid)) {
     return { ok: false, code: "model", message: "This model is blocked until the paid-model switch is on.", calls: [] };
   }
   if (input.apiKey === null) {
-    return { ok: false, code: "unconfigured", message: "OPENROUTER_API_KEY is unset.", calls: [] };
+    return { ok: false, code: "unconfigured", message: "OPENAI_API_KEY is unset.", calls: [] };
   }
   const fetchImpl = input.fetchImpl ?? fetch;
   const first = await once(input, fetchImpl, input.system, input.prompt, true, true);
@@ -100,26 +103,13 @@ async function once(input: {
   const onAbort = (): void => controller.abort();
   input.signal?.addEventListener("abort", onAbort);
   try {
-    const gemini = input.baseUrl.includes("generativelanguage.googleapis.com");
-    const response = await fetchImpl(gemini ? geminiUrl(input.baseUrl, input.model) : `${input.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+    const response = await fetchImpl(`${input.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
       method: "POST",
       signal: controller.signal,
-      headers: gemini
-        ? { "x-goog-api-key": input.apiKey ?? "", "content-type": "application/json" }
-        : { authorization: `Bearer ${input.apiKey ?? ""}`, "content-type": "application/json" },
-      body: JSON.stringify(gemini ? {
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0,
-          maxOutputTokens: input.maxTokens,
-          thinkingConfig: { thinkingBudget: 0 },
-          ...(jsonMode ? { responseMimeType: "application/json" } : {}),
-        },
-      } : {
+      headers: { authorization: `Bearer ${input.apiKey ?? ""}`, "content-type": "application/json" },
+      body: JSON.stringify({
         model: input.model,
-        temperature: 0,
-        max_tokens: input.maxTokens,
+        max_completion_tokens: input.maxTokens,
         ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
         messages: [
           { role: "system", content: system },
@@ -171,19 +161,19 @@ export function providerMessage(body: unknown): string {
   if (/provider returned error/i.test(outer) && /api key not valid|invalid api key|incorrect api key/i.test(text)) {
     return "This model is unavailable right now. Choose another model in settings.";
   }
-  if (/api key not valid|api_key_invalid/i.test(text) && !/provider returned error/i.test(outer)) {
-    return "The Gemini key was rejected. Check the key in the server environment.";
-  }
-  if (/invalid credentials|missing authentication|user not found|invalid api key|incorrect api key/i.test(outer)) {
+  if (/invalid credentials|missing authentication|user not found|invalid api key|incorrect api key|api key not valid|api_key_invalid/i.test(outer)) {
     return "The API key was rejected. Check the key in the server environment.";
   }
   if (/insufficient credits|requires more credits|payment required/i.test(text)) {
     return "This model needs a paid account. Turn on paid models and choose a model you can use.";
   }
   if (/quota|resource exhausted|rate limit|too many requests/i.test(text)) {
-    return "Gemini has paused requests for this key. Wait a minute and try again.";
+    return "OpenAI has paused requests for this key. Wait a minute and try again.";
   }
-  if (/no endpoints found|model.+not found|is not a valid model/i.test(text)) {
+  if (/web search|web_search|tool choice|hosted tool/i.test(text)) {
+    return "This model cannot search the web. Choose a research model that supports web search.";
+  }
+  if (/no endpoints found|model.+not found|is not a valid model|does not exist|model_not_found/i.test(text)) {
     return "That model name was rejected. Choose another model in settings.";
   }
   if (/invalid request/i.test(text)) {
@@ -225,9 +215,14 @@ function pause(ms: number): Promise<void> {
   });
 }
 
-function geminiUrl(baseUrl: string, model: string): string {
-  const name = model.startsWith("gemini-") ? model : "gemini-3.5-flash";
-  return `${baseUrl.replace(/\/+$/, "")}/models/${encodeURIComponent(name)}:generateContent`;
+function missingModel(task: string): string {
+  if (task === "writer") {
+    return "Set OPENAI_WRITER_MODEL in the server environment.";
+  }
+  if (task === "research") {
+    return "Set OPENAI_RESEARCH_MODEL in the server environment.";
+  }
+  return "Set OPENAI_FAST_MODEL in the server environment.";
 }
 
 function record(value: unknown): Record<string, unknown> | null {

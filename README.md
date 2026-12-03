@@ -11,7 +11,7 @@ Phase 1 adds the crawler and the audit page. It does not write a PDF, open a Git
 ## Run locally
 
 1. Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env`.
-2. Set the same `BFF_SHARED_SECRET` (at least 16 characters) in both files. On the backend, also set `MONGODB_URI`, `SESSION_SECRET` (at least 32 characters), and `APP_ORIGIN` to the website origin (`http://127.0.0.1:3200` locally). Add `OPENROUTER_API_KEY` when you want to test the model.
+2. Set the same `BFF_SHARED_SECRET` (at least 16 characters) in both files. On the backend, also set `MONGODB_URI`, `SESSION_SECRET` (at least 32 characters), and `APP_ORIGIN` to the website origin (`http://127.0.0.1:3200` locally). Add `OPENAI_API_KEY`, `OPENAI_FAST_MODEL`, `OPENAI_WRITER_MODEL`, and `OPENAI_RESEARCH_MODEL` when you want to test the model.
 
 If the `mongodb+srv://` DNS lookup times out, use the standard `mongodb://` connection string from Atlas (Connect, Drivers, Node.js 2.2.12 or later), change the DNS servers to `1.1.1.1` and `8.8.8.8`, or use a local MongoDB for development.
 

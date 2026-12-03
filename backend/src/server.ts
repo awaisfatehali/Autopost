@@ -26,7 +26,7 @@ import { enqueueAllowed, isJobType, publicJob } from "./jobs/model";
 import { sniffImage } from "./profile/logo";
 import { createProfileBody, profileFields, targetFields, validationFailure } from "./profile/schema";
 import { applyProfileUpdate, changeTarget, createProfile } from "./profile/target";
-import { defaultSettings, settingsBody } from "./settings/schema";
+import { defaultSettings, scheduleBlog, settingsBody, withAutopost } from "./settings/schema";
 import {
   adminStore,
   bearerToken,
@@ -258,11 +258,11 @@ export function createServer(env: AppEnv = loadEnv()): express.Express {
     try {
       const db = await getDb();
       const saved = await readSettings(db);
-      const settings = saved ?? defaultSettings({
+      const settings = withAutopost(saved ?? defaultSettings({
         fast: env.models.fast ?? DEFAULT_MODELS.fast,
         writer: env.models.writer ?? DEFAULT_MODELS.writer,
         research: env.models.research ?? DEFAULT_MODELS.research,
-      }, env.allowPaid);
+      }, env.allowPaid));
       res.status(200).json({
         settings,
         resolved: {
@@ -285,15 +285,16 @@ export function createServer(env: AppEnv = loadEnv()): express.Express {
         return;
       }
       const db = await getDb();
-      await writeSettings(db, parsed.data);
+      const settings = scheduleBlog(parsed.data, new Date());
+      await writeSettings(db, settings);
       await insertAudit(db, {
         action: "settings_saved",
         actor: user.email,
         targetId: null,
         at: new Date(),
-        details: { allowPaid: parsed.data.allowPaid, scheduleEnabled: parsed.data.schedule.enabled },
+        details: { allowPaid: parsed.data.allowPaid, scheduleEnabled: parsed.data.schedule.enabled, blogAutopost: settings.autopost.blog.enabled, socialAutopost: settings.autopost.social.enabled },
       });
-      res.status(200).json({ settings: parsed.data });
+      res.status(200).json({ settings });
     } catch (error) {
       next(error);
     }

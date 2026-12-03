@@ -11,16 +11,17 @@ const classes: Record<Variant, string> = {
 
 export function Button({
   variant = "primary",
+  size = "md",
   loading = false,
   className = "",
   children,
   disabled,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "md" | "sm"; loading?: boolean }) {
   return (
     <button
       {...props}
-      className={`${classes[variant]} ${className}`.trim()}
+      className={`${classes[variant]} ${size === "sm" ? "btn-sm" : ""} ${className}`.trim()}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
     >

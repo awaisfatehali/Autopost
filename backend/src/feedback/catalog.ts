@@ -255,8 +255,8 @@ export const catalog = {
     retryable: false,
   },
   ai_quota: {
-    title: "Gemini has paused requests",
-    message: "Gemini has paused requests for this key. Wait a minute and try again.",
+    title: "OpenAI has paused requests",
+    message: "OpenAI has paused requests for this key. Wait a minute and try again.",
     next: "Wait a minute, then run Test AI connection again.",
     severity: "warning",
     retryable: true,

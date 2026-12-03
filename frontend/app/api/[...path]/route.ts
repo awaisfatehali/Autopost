@@ -64,7 +64,8 @@ async function proxy(request: Request, context: RouteContext): Promise<Response>
   const slowFix = joined === "fixes/draft" || joined === "fixes/open" || joined === "fixes/merge";
   const slowRefresh = joined === "fixes/refresh";
   const slowList = joined === "fixes";
-  const slowModel = joined === "blog/topics" || joined === "settings/test-ai" || slowFix || slowRefresh || slowScan || slowList;
+  const slowPublish = joined === "blog/publish" || joined === "pages/publish";
+  const slowModel = joined === "blog/topics" || joined === "settings/test-ai" || slowFix || slowRefresh || slowScan || slowList || slowPublish;
   let upstream: Response;
   try {
     upstream = await fetch(target, {
@@ -79,7 +80,7 @@ async function proxy(request: Request, context: RouteContext): Promise<Response>
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
     const login = path[0] === "auth" && path[1] === "login";
     const message = timedOut
-      ? (login ? "Sign-in is taking too long. Check that the API and database are running." : slowScan ? "The repo scan is taking too long. Try again in a moment." : slowFix ? "Opening the pull request is taking too long. Try again in a moment." : slowRefresh ? "The pull request state is taking too long. Try again in a moment." : slowList ? "The fixes are taking too long. Try again in a moment." : slowModel ? "The model is taking too long. Wait a moment and try again." : "The API is taking too long. Check that it is running.")
+      ? (login ? "Sign-in is taking too long. Check that the API and database are running." : slowScan ? "The repo scan is taking too long. Try again in a moment." : slowPublish ? "Preparing the draft is taking too long. Try again in a moment." : slowFix ? "Opening the pull request is taking too long. Try again in a moment." : slowRefresh ? "The pull request state is taking too long. Try again in a moment." : slowList ? "The fixes are taking too long. Try again in a moment." : slowModel ? "The model is taking too long. Wait a moment and try again." : "The API is taking too long. Check that it is running.")
       : "The API is unavailable.";
     return NextResponse.json({ code: "timeout", title: "This is taking too long", message, hint: "Try again in a moment.", requestId: "", retryable: true }, { status: 503 });
   }

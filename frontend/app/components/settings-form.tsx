@@ -13,6 +13,11 @@ type Settings = {
   tokenBudget: number;
   costBudget: number;
   schedule: { day: string; time: string; timezone: string; enabled: boolean };
+  autopost: {
+    timezone: string;
+    blog: { enabled: boolean; day: string; time: string; on: string | null };
+    social: { enabled: boolean; postsPerDay: number; times: string[] };
+  };
   emailRecipients: string[];
 };
 
@@ -20,12 +25,19 @@ type AuditRow = { action: string; actor: string; at: string; details: unknown };
 type UsageRow = { task: string; model: string; status: string; promptTokens: number | null; completionTokens: number | null; cost: number | null; costState: string; at: string };
 type MonthRow = { task: string; tokens: number; cost: number; unknownCost: number };
 
+const SOCIAL_TIMES = ["09:00", "12:00", "15:00", "18:00"];
+
 const empty: Settings = {
   models: { fast: "", writer: "", research: "" },
   allowPaid: false,
   tokenBudget: 200000,
   costBudget: 2,
   schedule: { day: "monday", time: "08:00", timezone: "Asia/Karachi", enabled: false },
+  autopost: {
+    timezone: "Asia/Karachi",
+    blog: { enabled: false, day: "monday", time: "08:00", on: null },
+    social: { enabled: false, postsPerDay: 1, times: ["12:00"] },
+  },
   emailRecipients: [],
 };
 
@@ -75,8 +87,9 @@ export function SettingsForm() {
   useEffect(() => {
     void api("/api/settings", "GET").then((result) => {
       if (isRecord(result.data) && isSettings(result.data.settings)) {
-        setSettings(result.data.settings);
-        setBaseline(JSON.stringify(result.data.settings));
+        const next = withAutopost(result.data.settings);
+        setSettings(next);
+        setBaseline(JSON.stringify(next));
         setSaved(true);
       }
       setReady(true);
@@ -98,7 +111,7 @@ export function SettingsForm() {
       <header className="dash-head">
         <div>
           <h1>Settings</h1>
-          <p className="dash-meta">Models, the weekly schedule, and the activity log.</p>
+          <p className="dash-meta">Models, autopost, and the activity log.</p>
         </div>
         {saved ? <span className="saved-mark"><Check size={16} aria-hidden="true" /> Saved</span> : <span className="saved-mark">Unsaved changes</span>}
       </header>
@@ -106,7 +119,7 @@ export function SettingsForm() {
       <div className="record-layout">
       <nav className="record-nav" aria-label="Settings sections">
         <a href="#models">AI</a>
-        <a href="#schedule">Schedule</a>
+        <a href="#schedule">Autopost</a>
         <a href="#activity">Activity</a>
         <a href="#crawl-limits">Crawl</a>
       </nav>
@@ -128,23 +141,47 @@ export function SettingsForm() {
         </label>
       </section>
       <section id="schedule" className="dash-card">
-        <h2>Weekly schedule</h2>
-        <p className="quiet">Saved for later. The weekly crawl does not run from this page yet.</p>
-        <div className="grid-2">
-        <label>
-          Day
-          <select value={settings.schedule.day} onChange={(event) => { setSaved(false); setSettings({ ...settings, schedule: { ...settings.schedule, day: event.target.value } }); }}>
-            {["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => <option key={day} value={day}>{day}</option>)}
-          </select>
-        </label>
-        <Text label="Time" saved={saved && settings.schedule.time.length > 0} value={settings.schedule.time} onChange={(value) => { setSaved(false); setSettings({ ...settings, schedule: { ...settings.schedule, time: value } }); }} />
-        <Text label="Time zone" saved={saved && settings.schedule.timezone.length > 0} value={settings.schedule.timezone} onChange={(value) => { setSaved(false); setSettings({ ...settings, schedule: { ...settings.schedule, timezone: value } }); }} />
-        </div>
+        <h2>Autopost</h2>
+        <p className="quiet">One time zone for the weekly blog and for social posts.</p>
+        <Text label="Time zone" saved={saved && settings.autopost.timezone.length > 0} value={settings.autopost.timezone} onChange={(value) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, timezone: value } }); }} />
+        <h3>Blog</h3>
         <label className="label-row">
-          <input type="checkbox" checked={settings.schedule.enabled} onChange={(event) => { setSaved(false); setSettings({ ...settings, schedule: { ...settings.schedule, enabled: event.target.checked } }); }} />
-          <span>Scheduler on</span>
+          <input type="checkbox" checked={settings.autopost.blog.enabled} onChange={(event) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, blog: { ...settings.autopost.blog, enabled: event.target.checked } } }); }} />
+          <span>Schedule the next blog</span>
           {saved ? <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span> : null}
         </label>
+        <p className="quiet">Choose the day and time for the next post. The worker writes that article and merges it. After it is published, choose the day and time for the following week. A post you start with Write this still waits for your review.</p>
+        {saved && settings.autopost.blog.enabled ? <p className="quiet">{nextPostLabel(settings.autopost.blog.on, settings.autopost.blog.time)}</p> : null}
+        <div className="grid-2">
+          <label>
+            Day
+            <select value={settings.autopost.blog.day} onChange={(event) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, blog: { ...settings.autopost.blog, day: event.target.value } } }); }}>
+              {["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => <option key={day} value={day}>{day}</option>)}
+            </select>
+          </label>
+          <Text label="Time" saved={saved && settings.autopost.blog.time.length > 0} value={settings.autopost.blog.time} onChange={(value) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, blog: { ...settings.autopost.blog, time: value } } }); }} />
+        </div>
+        <h3>Social</h3>
+        <label className="label-row">
+          <input type="checkbox" checked={settings.autopost.social.enabled} onChange={(event) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, social: { ...settings.autopost.social, enabled: event.target.checked } } }); }} />
+          <span>Social autopost</span>
+        </label>
+        <p className="quiet">These times are saved. No social post is generated yet.</p>
+        <label>
+          Posts a day
+          <select value={String(settings.autopost.social.postsPerDay)} onChange={(event) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, social: resizeSocial(settings.autopost.social, Number(event.target.value)) } }); }}>
+            {[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count}</option>)}
+          </select>
+        </label>
+        <div className="grid-2">
+          {settings.autopost.social.times.map((time, index) => (
+            <Text key={index} label={`Post ${index + 1} time`} saved={saved && time.length > 0} value={time} onChange={(value) => {
+              const times = settings.autopost.social.times.map((item, itemIndex) => itemIndex === index ? value : item);
+              setSaved(false);
+              setSettings({ ...settings, autopost: { ...settings.autopost, social: { ...settings.autopost.social, times } } });
+            }} />
+          ))}
+        </div>
         <label>
           <span className="label-row">Email recipients{saved ? <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span> : null}</span>
           <textarea value={settings.emailRecipients.join("\n")} onChange={(event) => { setSaved(false); setSettings({ ...settings, emailRecipients: event.target.value.split("\n").map((item) => item.trim()).filter((item) => item.length > 0) }); }} />
@@ -153,8 +190,19 @@ export function SettingsForm() {
           <span>Unsaved changes</span>
           <button type="button" className="btn btn-secondary" onClick={() => { if (baseline.length > 0) { setSettings(JSON.parse(baseline) as Settings); setSaved(true); } }}>Discard</button>
           <button type="button" className="btn btn-primary" onClick={() => {
-            void api("/api/settings", "PUT", settings, { success: { title: "Settings saved", message: "Your settings are saved.", next: "They apply to the next crawl and AI task." } }).then((result) => {
-              if (result.ok) { setSaved(true); setBaseline(JSON.stringify(settings)); }
+            const times = settings.autopost.social.times;
+            if (new Set(times).size !== times.length) {
+              setMessage("Use a different minute for each social post.");
+              return;
+            }
+            setMessage("");
+            void api("/api/settings", "PUT", settings, { success: { title: "Settings saved", message: "Your settings are saved.", next: "The next blog runs on the day and time you chose. After it is published, choose the following week." } }).then((result) => {
+              if (result.ok && isRecord(result.data) && isSettings(result.data.settings)) {
+                const next = withAutopost(result.data.settings);
+                setSettings(next);
+                setBaseline(JSON.stringify(next));
+                setSaved(true);
+              }
             });
           }}>Save settings</button>
         </div> : null}
@@ -229,6 +277,31 @@ function LogTable({ rows }: { rows: string[][] }) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function resizeSocial(social: Settings["autopost"]["social"], count: number): Settings["autopost"]["social"] {
+  const postsPerDay = Math.min(4, Math.max(1, count));
+  const times = social.times.slice(0, postsPerDay);
+  for (let index = times.length; index < postsPerDay; index += 1) {
+    const candidate = SOCIAL_TIMES[index] ?? "12:00";
+    times.push(times.includes(candidate) ? `${String(9 + index).padStart(2, "0")}:00` : candidate);
+  }
+  return { ...social, postsPerDay, times };
+}
+
+function withAutopost(value: Settings): Settings {
+  const autopost = value.autopost ?? empty.autopost;
+  const blog = { ...empty.autopost.blog, ...autopost.blog, on: autopost.blog?.on ?? null };
+  return { ...value, autopost: { ...empty.autopost, ...autopost, blog, social: { ...empty.autopost.social, ...autopost.social } } };
+}
+
+function nextPostLabel(on: string | null, time: string): string {
+  if (on === null) {
+    return "Save to set the next post. After it is published, choose the day and time for the following week.";
+  }
+  const [year, month, day] = on.split("-").map(Number);
+  const label = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, (month ?? 1) - 1, day ?? 1)));
+  return `Next post: ${label} at ${time}. After it is published, choose the day and time for the following week.`;
 }
 
 function isSettings(value: unknown): value is Settings {

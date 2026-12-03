@@ -1,25 +1,53 @@
 "use client";
 
-import { Building2, FilePlus2, Menu, PenLine, ScanSearch, Settings, Share2, Wrench } from "lucide-react";
+import { Building2, FilePlus2, Menu, PanelLeft, PenLine, ScanSearch, Settings, Share2, Wrench } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { APP_NAME } from "../config";
+import { CommandPalette } from "./command-palette";
 import { useFeedback } from "./feedback";
 import { api } from "../lib/api";
+import { ThemeToggle } from "./theme";
+import { Menu as AccountMenu } from "./ui/overlay";
 import { StatusChip } from "./ui/status";
 
+const SIDEBAR_KEY = "client-seo-sidebar";
+
 const items = [
-  { href: "/", label: "Overview", icon: ScanSearch, primary: true },
-  { href: "/crawl", label: "Crawl and audit", short: "Audit", icon: ScanSearch, primary: true },
-  { href: "/fixes", label: "Fixes", icon: Wrench, primary: true },
-  { href: "/blog", label: "Blog", icon: PenLine },
-  { href: "/new-pages", label: "New pages", icon: FilePlus2 },
-  { href: "/social", label: "Social", icon: Share2, soon: true },
-  { href: "/profile", label: "Client profile", icon: Building2 },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/", label: "Overview", icon: ScanSearch, group: "Work", primary: true },
+  { href: "/crawl", label: "Crawl and audit", short: "Audit", icon: ScanSearch, group: "Work", primary: true },
+  { href: "/fixes", label: "Fixes", icon: Wrench, group: "Work", primary: true },
+  { href: "/blog", label: "Blog", icon: PenLine, group: "Work" },
+  { href: "/new-pages", label: "New pages", icon: FilePlus2, group: "Work" },
+  { href: "/social", label: "Social", icon: Share2, group: "Work", soon: true },
+  { href: "/profile", label: "Client profile", icon: Building2, group: "Account" },
+  { href: "/settings", label: "Settings", icon: Settings, group: "Account" },
 ] as const;
+
+const titles: Record<string, string> = {
+  "/": "Overview",
+  "/crawl": "Crawl and audit",
+  "/fixes": "Fixes",
+  "/blog": "Blog",
+  "/new-pages": "New pages",
+  "/social": "Social",
+  "/profile": "Client profile",
+  "/settings": "Settings",
+  "/email": "Weekly email",
+  "/report": "Report",
+  "/design": "Design preview",
+};
+
+function subscribeSidebar(onChange: () => void): () => void {
+  window.addEventListener("client-seo-sidebar", onChange);
+  return () => window.removeEventListener("client-seo-sidebar", onChange);
+}
+
+function sidebarCollapsed(): boolean {
+  return localStorage.getItem(SIDEBAR_KEY) === "collapsed";
+}
 
 export function Shell({ email, children }: { email: string; children: React.ReactNode }) {
   const pathname = usePathname();
@@ -27,8 +55,11 @@ export function Shell({ email, children }: { email: string; children: React.Reac
   const [open, setOpen] = useState(false);
   const [openPath, setOpenPath] = useState(pathname);
   const [narrow, setNarrow] = useState(false);
+  const [palette, setPalette] = useState(false);
   const [site, setSite] = useState("No site saved");
+  const collapsed = useSyncExternalStore(subscribeSidebar, sidebarCollapsed, () => false);
   const feedback = useFeedback();
+  const title = titles[pathname] ?? "Workspace";
   if (pathname !== openPath) {
     setOpenPath(pathname);
     setOpen(false);
@@ -39,6 +70,17 @@ export function Shell({ email, children }: { email: string; children: React.Reac
       const host = siteHost(result.data);
       if (host !== null) setSite(host);
     });
+  }, []);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPalette((value) => !value);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   useEffect(() => {
@@ -69,40 +111,72 @@ export function Shell({ email, children }: { email: string; children: React.Reac
     });
   }
 
+  function toggleCollapsed() {
+    localStorage.setItem(SIDEBAR_KEY, collapsed ? "open" : "collapsed");
+    window.dispatchEvent(new Event("client-seo-sidebar"));
+  }
+
+  const rail = !narrow && collapsed;
   const primary = items.filter((item) => "primary" in item && item.primary);
 
   return (
-    <div className="shell">
+    <div className={rail ? "ops is-rail" : "ops"}>
       <a className="skip-link" href="#content">Skip to content</a>
-      <button type="button" className={open ? "scrim is-open" : "scrim"} aria-label="Close menu" tabIndex={open ? 0 : -1} onClick={() => setOpen(false)} />
-      <aside className={open ? "sidebar is-open" : "sidebar"} inert={narrow && !open ? true : undefined}>
-        <div className="brand">
-          <p className="brand-name">{APP_NAME}</p>
-          <p className="brand-site">{site}</p>
+      <button type="button" className={open ? "ops-scrim is-open" : "ops-scrim"} aria-label="Close menu" tabIndex={open ? 0 : -1} onClick={() => setOpen(false)} />
+      <aside className={open ? "ops-side is-open" : "ops-side"} inert={narrow && !open ? true : undefined}>
+        <div className="ops-brand">
+          <span className="ops-mark" aria-hidden="true">C</span>
+          <div className="ops-brand-copy">
+            <p className="ops-brand-name">{APP_NAME}</p>
+            <p className="ops-brand-site">{site}</p>
+          </div>
+          <button type="button" className="btn btn-quiet btn-sm ops-icon-btn" aria-pressed={collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={toggleCollapsed}>
+            <PanelLeft aria-hidden="true" size={16} />
+          </button>
         </div>
-        <nav className="nav-group" aria-label="Workspace">
-          <p className="nav-label">Work</p>
-          {items.slice(0, 6).map((item) => (
-            <NavLink key={item.href} item={item} current={pathname === item.href} onNavigate={() => setOpen(false)} />
-          ))}
-          <p className="nav-label">Account</p>
-          {items.slice(6).map((item) => (
-            <NavLink key={item.href} item={item} current={pathname === item.href} onNavigate={() => setOpen(false)} />
+        <nav className="ops-nav" aria-label="Workspace">
+          {(["Work", "Account"] as const).map((group) => (
+            <div key={group} className="ops-group">
+              <p className="ops-kicker">{group}</p>
+              {items.filter((item) => item.group === group).map((item) => (
+                <NavLink key={item.href} item={item} current={pathname === item.href} rail={rail} onNavigate={() => setOpen(false)} />
+              ))}
+            </div>
           ))}
         </nav>
+        <div className="ops-user">
+          <span className="ops-avatar" aria-hidden="true">{email.slice(0, 1).toUpperCase()}</span>
+          <div className="ops-user-copy">
+            <p className="ops-user-mail">{email}</p>
+            <button type="button" className="btn btn-quiet btn-sm" onClick={signOut}>Sign out</button>
+          </div>
+        </div>
       </aside>
-      <div className="workspace">
-        <header className="topbar">
-          <button type="button" className="menu-button btn btn-secondary" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <div className="ops-workspace">
+        <header className="ops-top">
+          <button type="button" className="ops-menu btn btn-secondary btn-sm" aria-expanded={open} aria-label="Open menu" onClick={() => setOpen((value) => !value)}>
             <Menu aria-hidden="true" size={16} />
-            Menu
           </button>
-          <p className="topbar-site">{site}</p>
-          <span className="caption">Signed in as {email}</span>
-          <button type="button" className="btn btn-quiet" onClick={signOut}>Sign out</button>
+          <div className="ops-heading">
+            <nav className="ops-crumb" aria-label="Breadcrumb">
+              <ol>
+                <li>{APP_NAME}</li>
+                <li aria-current="page">{title}</li>
+              </ol>
+            </nav>
+            <p className="ops-title">{title}</p>
+          </div>
+          <div className="ops-tools">
+            <button type="button" className="btn btn-secondary btn-sm ops-search" onClick={() => setPalette(true)}>
+              Search
+              <kbd>Ctrl K</kbd>
+            </button>
+            <ThemeToggle />
+            <AccountMenu label={email.slice(0, 1).toUpperCase()} items={[{ id: "sign-out", label: "Sign out", onSelect: signOut }]} />
+          </div>
         </header>
-        <main id="content" className="main">{children}</main>
-        <nav className="bottom-nav" aria-label="Primary">
+        <main id="content" className="ops-content">{children}</main>
+        <nav className="ops-bottom" aria-label="Primary">
           {primary.map((item) => {
             const Icon = item.icon;
             const current = pathname === item.href;
@@ -119,6 +193,7 @@ export function Shell({ email, children }: { email: string; children: React.Reac
             More
           </button>
         </nav>
+        <CommandPalette open={palette} onClose={() => setPalette(false)} onToggleSidebar={toggleCollapsed} />
       </div>
     </div>
   );
@@ -127,19 +202,22 @@ export function Shell({ email, children }: { email: string; children: React.Reac
 function NavLink({
   item,
   current,
+  rail,
   onNavigate,
 }: {
   item: (typeof items)[number];
   current: boolean;
+  rail: boolean;
   onNavigate: () => void;
 }) {
   const Icon = item.icon;
   const soon = "soon" in item && item.soon;
   return (
-    <Link href={item.href} className={soon ? "nav-link is-soon" : "nav-link"} aria-current={current ? "page" : undefined} onClick={onNavigate}>
+    <Link href={item.href} className="ops-item" aria-current={current ? "page" : undefined} aria-label={item.label} onClick={onNavigate}>
       <Icon aria-hidden="true" size={16} />
-      <span>{item.label}</span>
-      {soon ? <StatusChip tone="unknown">Coming soon</StatusChip> : null}
+      <span className="ops-label">{item.label}</span>
+      {soon ? <StatusChip tone="unknown" mark={false}>Soon</StatusChip> : null}
+      {rail ? <span className="ops-tip" role="tooltip">{item.label}</span> : null}
     </Link>
   );
 }

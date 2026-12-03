@@ -28,7 +28,7 @@ export function shipAction(ruleId: string, state: string | null, scanReady: bool
   if (!scanReady && state === null) {
     return { kind: "blocked", label: "Run and confirm the repo scan first." };
   }
-  return { kind: "ship", label: "Accept and merge" };
+  return { kind: "ship", label: "Apply this fix" };
 }
 
 export function fixAction(ruleId: string, scanReady: boolean, scanMessage: string): { kind: "fix" | "manual" | "blocked"; label: string } {

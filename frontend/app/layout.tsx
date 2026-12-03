@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
-import { Poppins } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
+import Script from "next/script";
 
 import { FeedbackProvider } from "./components/feedback";
 import { APP_NAME } from "./config";
 import "./globals.css";
 
-const sans = Poppins({
+const sans = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-poppins",
+  display: "swap",
+  variable: "--font-sans",
+  adjustFontFallback: true,
 });
 
 export const metadata: Metadata = {
@@ -18,8 +21,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className={sans.variable}><FeedbackProvider>{children}</FeedbackProvider></body>
+    <html lang="en" suppressHydrationWarning>
+      <body className={sans.variable}>
+        <Script id="theme-init" strategy="beforeInteractive">{`try{var k="client-seo-theme";var s=localStorage.getItem(k);var t=s==="light"||s==="dark"?s:(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t;}catch(e){}`}</Script>
+        <FeedbackProvider>{children}</FeedbackProvider>
+      </body>
     </html>
   );
 }

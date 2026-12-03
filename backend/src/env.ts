@@ -43,18 +43,12 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): AppEnv {
   const host = readHost(env.HOST, names);
   const port = readPort(env.PORT, names);
   const allowPaid = readFlag(env.AI_ALLOW_PAID, "AI_ALLOW_PAID", names);
-  const openRouterKey = optionalKey(env.OPENROUTER_API_KEY);
-  const geminiKey = optionalKey(env.GEMINI_API_KEY);
-  const aiBaseUrl = openRouterKey !== null
-    ? "https://openrouter.ai/api/v1"
-    : geminiKey !== null
-      ? "https://generativelanguage.googleapis.com/v1beta"
-      : readOptionalUrl(env.AI_BASE_URL, "AI_BASE_URL", names) ?? "https://openrouter.ai/api/v1";
+  const aiBaseUrl = readOptionalUrl(env.OPENAI_BASE_URL, "OPENAI_BASE_URL", names) ?? "https://api.openai.com/v1";
   const models = {} as Record<TaskName, string | null>;
   const timeouts = {} as Record<TaskName, number | null>;
   const maxTokens = {} as Record<TaskName, number | null>;
   for (const task of TASKS) {
-    const modelName = `AI_${task.toUpperCase()}_MODEL`;
+    const modelName = `OPENAI_${task.toUpperCase()}_MODEL`;
     const timeoutName = `AI_${task.toUpperCase()}_TIMEOUT_MS`;
     const tokenName = `AI_${task.toUpperCase()}_MAX_TOKENS`;
     models[task] = readOptionalText(env[modelName], modelName, names);
@@ -75,7 +69,7 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): AppEnv {
     sessionSecret,
     bffSecret,
     appOrigin,
-    aiApiKey: openRouterKey ?? optionalKey(env.AI_API_KEY) ?? geminiKey,
+    aiApiKey: optionalKey(env.OPENAI_API_KEY),
     aiBaseUrl,
     allowPaid,
     models,

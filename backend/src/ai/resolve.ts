@@ -17,10 +17,15 @@ function pickModel(saved: string, fallback: string): string {
   if (saved.length === 0) {
     return fallback;
   }
-  const savedGemini = saved.startsWith("gemini-");
-  const fallbackGemini = fallback.startsWith("gemini-");
-  if (savedGemini !== fallbackGemini || (fallbackGemini && saved === "gemini-2.5-flash")) {
+  if (fallback.length === 0) {
+    return saved;
+  }
+  if (legacyModel(saved) && !legacyModel(fallback)) {
     return fallback;
   }
   return saved;
+}
+
+function legacyModel(model: string): boolean {
+  return model.startsWith("gemini-") || model.endsWith(":free") || model.includes("/");
 }

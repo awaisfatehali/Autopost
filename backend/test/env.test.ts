@@ -37,4 +37,27 @@ test("a valid environment loads", () => {
   });
   assert.equal(env.appOrigin, "http://127.0.0.1:3200");
   assert.equal(env.aiApiKey, null);
+  assert.equal(env.aiBaseUrl, "https://api.openai.com/v1");
+});
+
+test("an OpenAI key is used and older provider keys are ignored", () => {
+  const env = loadEnv({
+    NODE_ENV: "test",
+    MONGODB_URI: "mongodb://127.0.0.1:27017/client_seo",
+    SESSION_SECRET: "x".repeat(32),
+    BFF_SHARED_SECRET: "b".repeat(16),
+    APP_ORIGIN: "http://127.0.0.1:3200",
+    OPENAI_API_KEY: "sk-test",
+    OPENAI_FAST_MODEL: "gpt-test",
+    OPENAI_WRITER_MODEL: "gpt-test",
+    OPENAI_RESEARCH_MODEL: "gpt-test",
+    OPENROUTER_API_KEY: "or-test",
+    GEMINI_API_KEY: "gem-test",
+    AI_BASE_URL: "https://openrouter.ai/api/v1",
+  });
+  assert.equal(env.aiApiKey, "sk-test");
+  assert.equal(env.aiBaseUrl, "https://api.openai.com/v1");
+  assert.equal(env.models.fast, "gpt-test");
+  assert.equal(env.models.writer, "gpt-test");
+  assert.equal(env.models.research, "gpt-test");
 });

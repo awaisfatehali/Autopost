@@ -17,7 +17,7 @@ describe("review changes", () => {
 
 describe("Fixes tab", () => {
   it("sends a crawl fix to GitHub in one click and leaves manual findings alone", () => {
-    expect(shipAction("viewport.missing", null, true)).toEqual({ kind: "ship", label: "Accept and merge" });
+    expect(shipAction("viewport.missing", null, true)).toEqual({ kind: "ship", label: "Apply this fix" });
     expect(shipAction("viewport.missing", "pr_open", true).kind).toBe("done");
     expect(shipAction("heading.missing-h1", null, true).kind).toBe("manual");
     expect(shipAction("content.thin", null, true).kind).toBe("ship");
