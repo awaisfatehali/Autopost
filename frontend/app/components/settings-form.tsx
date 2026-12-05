@@ -100,6 +100,11 @@ export function SettingsForm() {
     loadLogs();
   }, [loadLogs]);
 
+  useEffect(() => {
+    if (!ready || window.location.hash !== "#blog-schedule") return;
+    document.getElementById("blog-schedule")?.scrollIntoView({ block: "start" });
+  }, [ready]);
+
   if (!ready) {
     return (
       <div className="record" aria-busy="true">
@@ -139,7 +144,7 @@ export function SettingsForm() {
         <h2>Autopost</h2>
         <p className="quiet">One time zone for the weekly blog and for social posts.</p>
         <Text label="Time zone" saved={saved && settings.autopost.timezone.length > 0} value={settings.autopost.timezone} onChange={(value) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, timezone: value } }); }} />
-        <h3>Blog</h3>
+        <h3 id="blog-schedule">Blog</h3>
         <label className="label-row">
           <input type="checkbox" checked={settings.autopost.blog.enabled} onChange={(event) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, blog: { ...settings.autopost.blog, enabled: event.target.checked } } }); }} />
           <span>Schedule the next blog</span>

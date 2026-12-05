@@ -6,7 +6,7 @@ import { api, errorMessage } from "../lib/api";
 import { ArticleReview } from "./blog/article-review";
 import { SuggestTopicsModal } from "./blog/suggest-topics-modal";
 import { useFeedback } from "./feedback";
-import { Button } from "./ui/button";
+import { Button, ButtonLink } from "./ui/button";
 import { LoadingSpinner } from "./ui/loading-spinner";
 import { EmptyState, ErrorState } from "./ui/states";
 import { StatusChip } from "./ui/status";
@@ -164,7 +164,10 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
           <h1>{kind === "blog" ? "Blog" : "New pages"}</h1>
           <p className="dash-meta">{kind === "blog" ? "Write a short article, check the facts, then send it to the site." : "Add a page visitors can find. You review it before it goes live."}</p>
         </div>
-        <StatusChip tone="unknown" mark={false}>{kind === "blog" ? "Blog" : "New page"}</StatusChip>
+        <div className="row">
+          {kind === "blog" ? <ButtonLink href="/settings#blog-schedule">Schedule AutoPost</ButtonLink> : null}
+          <StatusChip tone="unknown" mark={false}>{kind === "blog" ? "Blog" : "New page"}</StatusChip>
+        </div>
       </header>
       <ol className="progress-row" aria-label="Writing progress">
         {["Writing", "Ready to review", "Waiting to publish", "Complete"].map((label) => {

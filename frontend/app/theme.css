@@ -161,6 +161,7 @@ button {
 .ops-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .ops-icon-btn { width: 36px; padding: 0; }
 .ops-content { flex: 1; display: flex; flex-direction: column; padding: 24px 28px 32px; width: 100%; min-width: 0; }
+#blog-schedule { scroll-margin-top: 88px; }
 .loading-screen { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 0; text-align: center; }
 .loading-screen p { margin: 0; }
 .loading-screen p:first-of-type { font-size: 16px; line-height: 24px; font-weight: 600; color: var(--text); }
