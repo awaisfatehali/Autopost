@@ -448,7 +448,10 @@ tr.is-selected { background: color-mix(in srgb, var(--primary) 10%, transparent)
   .gate-lead { font-size: 18px; line-height: 28px; }
   .gate-points { display: none; }
   .gate-main { padding: 16px 16px 32px; }
-  .gate-card .btn { width: 100%; }
+  .gate-theme { position: static; align-self: flex-end; margin: 0 0 12px; }
+  .gate-card .btn:not(.gate-eye) { width: 100%; }
+  .gate-card .gate-eye { width: 44px; height: 44px; min-height: 44px; padding: 0; }
+  .gate-secret input { padding-right: 56px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ops, .ops-side, .dash-card, .btn, .gate-card, .crawl > *, .crawl-detail, .crawl-progress { transition: none; animation: none; }

@@ -410,11 +410,15 @@ dialog.feedback-dialog .feedback-close {
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--text);
   box-shadow: none;
   flex: 0 0 auto;
+}
+dialog.feedback-dialog .feedback-close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
 }
 dialog.feedback-dialog .feedback-close:hover,
 dialog.feedback-dialog .feedback-close:active {
