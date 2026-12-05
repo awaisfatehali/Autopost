@@ -273,9 +273,11 @@ type ClockParts = { hour: string; minute: string; period: "AM" | "PM" };
 
 function clockParts(value: string): ClockParts {
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
-  if (match === null) return { hour: "8", minute: "00", period: "AM" };
-  const hour24 = Number(match[1]);
-  return { hour: String(hour24 % 12 === 0 ? 12 : hour24 % 12), minute: match[2], period: hour24 >= 12 ? "PM" : "AM" };
+  const hourText = match?.[1];
+  const minute = match?.[2];
+  if (hourText === undefined || minute === undefined) return { hour: "8", minute: "00", period: "AM" };
+  const hour24 = Number(hourText);
+  return { hour: String(hour24 % 12 === 0 ? 12 : hour24 % 12), minute, period: hour24 >= 12 ? "PM" : "AM" };
 }
 
 function toClock(clock: ClockParts): string {
