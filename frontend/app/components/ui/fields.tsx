@@ -1,6 +1,12 @@
 "use client";
 
-import { useId, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, type InputHTMLAttributes } from "react";
+import { useId, type FocusEvent, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, type InputHTMLAttributes } from "react";
+
+function keepVisible(event: FocusEvent<HTMLElement>): void {
+  if (window.matchMedia("(max-width: 899px)").matches) {
+    event.currentTarget.scrollIntoView({ block: "nearest" });
+  }
+}
 
 export function Field({
   label,
@@ -41,6 +47,7 @@ export function TextField({
           id={field.id}
           aria-describedby={field.describedBy}
           aria-invalid={field.invalid || undefined}
+          onFocus={(event) => { keepVisible(event); props.onFocus?.(event); }}
         />
       )}
     </Field>
@@ -61,6 +68,7 @@ export function TextArea({
           id={field.id}
           aria-describedby={field.describedBy}
           aria-invalid={field.invalid || undefined}
+          onFocus={(event) => { keepVisible(event); props.onFocus?.(event); }}
         />
       )}
     </Field>
@@ -82,6 +90,7 @@ export function SelectField({
           id={field.id}
           aria-describedby={field.describedBy}
           aria-invalid={field.invalid || undefined}
+          onFocus={(event) => { keepVisible(event); props.onFocus?.(event); }}
         >
           {children}
         </select>

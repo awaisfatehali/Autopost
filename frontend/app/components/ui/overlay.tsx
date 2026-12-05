@@ -1,6 +1,6 @@
 "use client";
 
-import { Info, TriangleAlert } from "lucide-react";
+import { Info, TriangleAlert, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { menuStep } from "../../lib/crawl-display";
 
@@ -13,6 +13,7 @@ export function Dialog({
   role = "dialog",
   live,
   dismissible = true,
+  hideTitle = false,
 }: {
   open: boolean;
   title: string;
@@ -22,6 +23,7 @@ export function Dialog({
   role?: "dialog" | "alertdialog" | "status";
   live?: "polite" | "assertive";
   dismissible?: boolean;
+  hideTitle?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -48,7 +50,7 @@ export function Dialog({
       }}
     >
       <div className="stack">
-        <h2 id={titleId}>{title}</h2>
+        <h2 id={titleId} className={hideTitle ? "sr-only" : undefined}>{title}</h2>
         {children}
       </div>
     </dialog>
@@ -87,7 +89,9 @@ export function Drawer({
       <div className="stack">
         <div className="row" style={{ justifyContent: "space-between" }}>
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>
+          <button type="button" className="drawer-close" aria-label="Close" onClick={onClose}>
+            <X aria-hidden="true" size={20} />
+          </button>
         </div>
         {children}
       </div>

@@ -38,6 +38,9 @@
   --motion-accordion: var(--motion);
   --motion-stamp: var(--motion);
   --motion-drawer: 220ms;
+  /* Breakpoints: phone <=599px, tablet 600–899px, desktop >=900px. */
+  --bp-phone: 599px;
+  --bp-tablet: 899px;
   --ink: var(--text);
   --ink-soft: var(--muted);
   --plat: var(--bg);

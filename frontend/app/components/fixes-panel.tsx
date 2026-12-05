@@ -7,6 +7,7 @@ import { api, errorMessage } from "../lib/api";
 import { shipAction } from "../lib/fixable";
 import { type FixView } from "./fix-review";
 import { Button } from "./ui/button";
+import { LoadingSpinner } from "./ui/loading-spinner";
 import { TextField } from "./ui/fields";
 import { Dialog } from "./ui/overlay";
 import { StatusChip } from "./ui/status";
@@ -197,9 +198,8 @@ export function FixesPanel() {
 
   if (fixes === null || !issuesReady) {
     return (
-      <div className="fix-page" aria-busy="true" aria-label="Loading fixes">
-        <div className="dash-card dash-skel" data-shape="bar"><span /><span /><span /></div>
-        <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
+      <div className="fix-page" aria-busy="true">
+        <LoadingSpinner label="Loading fixes" />
       </div>
     );
   }

@@ -73,7 +73,7 @@ export default function LoginPage() {
             <h1>Sign in</h1>
             <p className="quiet">This workspace is private. Use the admin account created on the server.</p>
           </div>
-          <TextField label="Email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required />
+          <TextField label="Email" type="email" inputMode="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required />
           <Field label="Password" error={passwordError}>
             {(field) => (
               <div className="gate-secret">
@@ -85,6 +85,7 @@ export default function LoginPage() {
                   aria-describedby={field.describedBy}
                   aria-invalid={field.invalid || undefined}
                   onChange={(event) => setPassword(event.target.value)}
+                  onFocus={(event) => { if (window.matchMedia("(max-width: 899px)").matches) event.currentTarget.scrollIntoView({ block: "nearest" }); }}
                   required
                 />
                 <button type="button" className="btn btn-quiet btn-sm gate-eye" aria-pressed={visible} aria-label={visible ? "Hide password" : "Show password"} onClick={() => setVisible((value) => !value)}>

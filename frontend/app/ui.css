@@ -176,6 +176,8 @@ button, .button {
 }
 
 .field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.time-pick { display: flex; gap: 8px; }
+.time-pick select { width: auto; flex: 1; min-width: 0; }
 .field-hint { font-weight: 400; color: var(--ink-soft); font-size: 13px; }
 .field-error { font-weight: 600; color: var(--attention-text); font-size: 13px; }
 
@@ -382,6 +384,28 @@ dialog.source-dialog {
 }
 dialog.feedback-dialog[open] { animation: feedback-in 160ms ease; }
 .feedback-body { display: flex; gap: 12px; align-items: flex-start; }
+.feedback-error { display: flex; align-items: flex-start; gap: 12px; }
+.feedback-error p { margin: 0; flex: 1; min-width: 0; }
+dialog.feedback-dialog .feedback-close {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  flex: 0 0 auto;
+}
+dialog.feedback-dialog .feedback-close:hover,
+dialog.feedback-dialog .feedback-close:active {
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  transform: none;
+}
 .feedback-details { white-space: pre-wrap; margin: 0; font: inherit; }
 @keyframes feedback-in {
   from { opacity: 0; transform: translateY(8px); }
@@ -875,7 +899,10 @@ table.ledger.data-table { table-layout: auto; }
 .studio { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
 .studio-side { display: flex; flex-direction: column; gap: 16px; }
 .studio-preview { width: 100%; min-height: 360px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-raised); }
-.topic-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.topic-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.topic-row .btn { width: auto; flex: 0 0 auto; }
+.topic-field { flex: 1; min-width: 180px; margin: 0; }
+.topic-or { margin: 0; color: var(--muted); }
 .check-list, .claim-list, .source-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .audit-sheet { box-shadow: var(--shadow-float); }
 .stat-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; }

@@ -1,12 +1,11 @@
 "use client";
 
-import { Building2, FilePlus2, Menu, PanelLeft, PenLine, ScanSearch, Settings, Share2, Wrench } from "lucide-react";
+import { Building2, ChevronLeft, ChevronRight, FilePlus2, Menu, PenLine, ScanSearch, Settings, Share2, Wrench } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { APP_NAME } from "../config";
-import { CommandPalette } from "./command-palette";
 import { useFeedback } from "./feedback";
 import { api } from "../lib/api";
 import { ThemeToggle } from "./theme";
@@ -31,6 +30,7 @@ const titles: Record<string, string> = {
   "/crawl": "Crawl and audit",
   "/fixes": "Fixes",
   "/blog": "Blog",
+  "/blog/write": "Write article",
   "/new-pages": "New pages",
   "/social": "Social",
   "/profile": "Client profile",
@@ -46,7 +46,7 @@ function subscribeSidebar(onChange: () => void): () => void {
 }
 
 function sidebarCollapsed(): boolean {
-  return localStorage.getItem(SIDEBAR_KEY) === "collapsed";
+  return localStorage.getItem(SIDEBAR_KEY) !== "open";
 }
 
 export function Shell({ email, children }: { email: string; children: React.ReactNode }) {
@@ -55,10 +55,12 @@ export function Shell({ email, children }: { email: string; children: React.Reac
   const [open, setOpen] = useState(false);
   const [openPath, setOpenPath] = useState(pathname);
   const [narrow, setNarrow] = useState(false);
-  const [palette, setPalette] = useState(false);
   const [site, setSite] = useState("No site saved");
-  const collapsed = useSyncExternalStore(subscribeSidebar, sidebarCollapsed, () => false);
+  const collapsed = useSyncExternalStore(subscribeSidebar, sidebarCollapsed, () => true);
   const feedback = useFeedback();
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
   const title = titles[pathname] ?? "Workspace";
   if (pathname !== openPath) {
     setOpenPath(pathname);
@@ -73,18 +75,7 @@ export function Shell({ email, children }: { email: string; children: React.Reac
   }, []);
 
   useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setPalette((value) => !value);
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 759px)");
+    const media = window.matchMedia("(max-width: 899px)");
     const apply = () => setNarrow(media.matches);
     apply();
     media.addEventListener("change", apply);
@@ -92,13 +83,36 @@ export function Shell({ email, children }: { email: string; children: React.Reac
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !narrow) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const aside = document.getElementById("workspace-nav");
+    const items = aside === null ? [] : Array.from(aside.querySelectorAll<HTMLElement>("a, button"));
+    items[0]?.focus();
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        return;
+      }
+      if (event.key !== "Tab" || items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
     }
+    const returnFocus = openerRef.current ?? menuRef.current;
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKey);
+      returnFocus?.focus();
+    };
+  }, [open, narrow]);
 
   function signOut() {
     void feedback.confirm({ title: "Sign out?", message: "You will leave the workspace.", next: "Sign in again to continue.", confirmLabel: "Sign out", cancelLabel: "Stay signed in", destructive: true }).then((yes) => {
@@ -123,7 +137,7 @@ export function Shell({ email, children }: { email: string; children: React.Reac
     <div className={rail ? "ops is-rail" : "ops"}>
       <a className="skip-link" href="#content">Skip to content</a>
       <button type="button" className={open ? "ops-scrim is-open" : "ops-scrim"} aria-label="Close menu" tabIndex={open ? 0 : -1} onClick={() => setOpen(false)} />
-      <aside className={open ? "ops-side is-open" : "ops-side"} inert={narrow && !open ? true : undefined}>
+      <aside id="workspace-nav" className={open ? "ops-side is-open" : "ops-side"} inert={narrow && !open ? true : undefined}>
         <div className="ops-brand">
           <span className="ops-mark" aria-hidden="true">C</span>
           <div className="ops-brand-copy">
@@ -131,7 +145,7 @@ export function Shell({ email, children }: { email: string; children: React.Reac
             <p className="ops-brand-site">{site}</p>
           </div>
           <button type="button" className="btn btn-quiet btn-sm ops-icon-btn" aria-pressed={collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={toggleCollapsed}>
-            <PanelLeft aria-hidden="true" size={16} />
+            {collapsed ? <ChevronRight aria-hidden="true" size={16} /> : <ChevronLeft aria-hidden="true" size={16} />}
           </button>
         </div>
         <nav className="ops-nav" aria-label="Workspace">
@@ -139,7 +153,7 @@ export function Shell({ email, children }: { email: string; children: React.Reac
             <div key={group} className="ops-group">
               <p className="ops-kicker">{group}</p>
               {items.filter((item) => item.group === group).map((item) => (
-                <NavLink key={item.href} item={item} current={pathname === item.href} rail={rail} onNavigate={() => setOpen(false)} />
+                <NavLink key={item.href} item={item} current={item.href === "/blog" ? pathname === "/blog" || pathname.startsWith("/blog/") : pathname === item.href} rail={rail} onNavigate={() => setOpen(false)} />
               ))}
             </div>
           ))}
@@ -154,7 +168,7 @@ export function Shell({ email, children }: { email: string; children: React.Reac
       </aside>
       <div className="ops-workspace">
         <header className="ops-top">
-          <button type="button" className="ops-menu btn btn-secondary btn-sm" aria-expanded={open} aria-label="Open menu" onClick={() => setOpen((value) => !value)}>
+          <button ref={menuRef} type="button" className="ops-menu btn btn-secondary btn-sm" aria-expanded={open} aria-controls="workspace-nav" aria-label="Open menu" onClick={(event) => { openerRef.current = event.currentTarget; setOpen((value) => !value); }}>
             <Menu aria-hidden="true" size={16} />
           </button>
           <div className="ops-heading">
@@ -167,10 +181,6 @@ export function Shell({ email, children }: { email: string; children: React.Reac
             <p className="ops-title">{title}</p>
           </div>
           <div className="ops-tools">
-            <button type="button" className="btn btn-secondary btn-sm ops-search" onClick={() => setPalette(true)}>
-              Search
-              <kbd>Ctrl K</kbd>
-            </button>
             <ThemeToggle />
             <AccountMenu label={email.slice(0, 1).toUpperCase()} items={[{ id: "sign-out", label: "Sign out", onSelect: signOut }]} />
           </div>
@@ -179,7 +189,7 @@ export function Shell({ email, children }: { email: string; children: React.Reac
         <nav className="ops-bottom" aria-label="Primary">
           {primary.map((item) => {
             const Icon = item.icon;
-            const current = pathname === item.href;
+            const current = item.href === "/blog" ? pathname === "/blog" || pathname.startsWith("/blog/") : pathname === item.href;
             const label = "short" in item && item.short ? item.short : item.label;
             return (
               <Link key={item.href} href={item.href} aria-current={current ? "page" : undefined}>
@@ -188,12 +198,11 @@ export function Shell({ email, children }: { email: string; children: React.Reac
               </Link>
             );
           })}
-          <button type="button" aria-expanded={open} onClick={() => setOpen(true)}>
+          <button ref={moreRef} type="button" aria-expanded={open} aria-controls="workspace-nav" onClick={(event) => { openerRef.current = event.currentTarget; setOpen(true); }}>
             <Menu aria-hidden="true" size={16} />
             More
           </button>
         </nav>
-        <CommandPalette open={palette} onClose={() => setPalette(false)} onToggleSidebar={toggleCollapsed} />
       </div>
     </div>
   );

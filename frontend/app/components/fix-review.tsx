@@ -47,7 +47,6 @@ export function FixReview({
   onChange: (fix: FixView) => void;
   publishLabel?: string;
 }) {
-  const [selected, setSelected] = useState<string[]>(fix.folds);
   const [values, setValues] = useState<Record<string, string>>(Object.fromEntries(fix.files.map((file) => [file.path, fix.proposal ?? ""])));
   const [message, setMessage] = useState(fix.failure ?? "");
   const [busy, setBusy] = useState(false);
@@ -103,29 +102,9 @@ export function FixReview({
 
   return (
     <Drawer open={open} title="Review changes" onClose={onClose}>
-      <p>This will update {selected.length} {selected.length === 1 ? "page" : "pages"} in {repo}. Opening the pull request also merges it.</p>
+      <p>This will update {fix.folds.length} {fix.folds.length === 1 ? "page" : "pages"} in {repo}. Opening the pull request also merges it.</p>
       <Stepper phase={phaseOf(fix.state)} />
       {stamped ? <Stamp animate /> : null}
-      <fieldset>
-        <legend>Pages</legend>
-        {fix.pages.map((page, index) => {
-          const fold = fix.folds[index] ?? page;
-          return (
-            <label key={fold}>
-              <input
-                type="checkbox"
-                checked={selected.includes(fold)}
-                onChange={(event) => {
-                  const next = event.target.checked ? [...selected, fold] : selected.filter((item) => item !== fold);
-                  setSelected(next);
-                  void redraft(values, next);
-                }}
-              />
-              {page}
-            </label>
-          );
-        })}
-      </fieldset>
       {editable ? fix.files.map((file) => {
         const value = values[file.path] ?? "";
         return (
@@ -139,7 +118,7 @@ export function FixReview({
                 setDirty(true);
                 setStamped(false);
               }}
-              onBlur={() => void redraft(values, selected, fix.warnings.length > 0)}
+              onBlur={() => void redraft(values, fix.folds, fix.warnings.length > 0)}
             />
             <span>{value.length} / {limit}</span>
           </label>
@@ -147,23 +126,6 @@ export function FixReview({
       }) : null}
       {fix.warnings.map((warning) => (
         <p key={warning} className="notice is-warning" role="status">{warning}</p>
-      ))}
-      {fix.files.map((file) => (
-        <div key={file.path} className="diff" aria-label={`Changes in ${file.path}`}>
-          <div className="diff-path">{file.path}</div>
-          {file.lines.map((line, index) => (
-            <div key={`${line.kind}-${index}`} className={`diff-line is-${line.kind}`}>
-              {line.kind === "skip" ? <span>{line.text}</span> : (
-                <>
-                  <span>{line.oldNo ?? ""}</span>
-                  <span>{line.newNo ?? ""}</span>
-                  <span className="diff-mark">{line.kind === "add" ? "+" : line.kind === "del" ? "−" : " "}</span>
-                  <span>{line.text}</span>
-                </>
-              )}
-            </div>
-          ))}
-        </div>
       ))}
       {message.length > 0 ? <p role="status">{message}</p> : null}
       <div className="row">

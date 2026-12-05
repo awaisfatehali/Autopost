@@ -69,7 +69,7 @@ export function NewPagesForm({
     };
   }, []);
 
-  if (loading) return <SkeletonBlock />;
+  if (loading) return <SkeletonBlock label="Loading pages" />;
   if (failed.length > 0) {
     return <ErrorState title="The page suggestions could not be loaded" onRetry={load}>{failed}</ErrorState>;
   }

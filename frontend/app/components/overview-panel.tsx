@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, errorMessage } from "../lib/api";
 import { useFeedback } from "./feedback";
 import { Button } from "./ui/button";
+import { LoadingSpinner } from "./ui/loading-spinner";
 import { StatusChip } from "./ui/status";
 
 type Counts = { attention: number; improvements: number; pages: number };
@@ -20,19 +21,13 @@ type Past = { finishedAt: string | null; startedAt: string | null; status: strin
 type Finding = { ruleId: string; severity: string; paths: string[] };
 type Rule = { id: string; title: string; severity: string; why: string; how: string };
 
-const sampleFindings: Finding[] = [
-  { ruleId: "title.missing", severity: "attention", paths: ["/contact"] },
-  { ruleId: "image.alt-missing", severity: "attention", paths: ["/"] },
-];
-
-export function OverviewPanel({ allowSample = false }: { allowSample?: boolean }) {
+export function OverviewPanel() {
   const feedback = useFeedback();
   const [run, setRun] = useState<Run | null>(null);
   const [findings, setFindings] = useState<Finding[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
   const [history, setHistory] = useState<Past[]>([]);
   const [site, setSite] = useState("your site");
-  const [sample, setSample] = useState(false);
   const [phase, setPhase] = useState<"loading" | "error" | "empty" | "ready">("loading");
   const [error, setError] = useState("");
   const [crawlBusy, setCrawlBusy] = useState(false);
@@ -113,16 +108,16 @@ export function OverviewPanel({ allowSample = false }: { allowSample?: boolean }
   }
 
   const copy = new Map(rules.map((rule) => [rule.id, rule]));
-  const shown = (sample ? sampleFindings : findings.filter((finding) => finding.severity === "attention")).slice(0, 5);
-  const attention = sample ? 1 : run?.counts.attention ?? 0;
-  const improvements = sample ? 0 : run?.counts.improvements ?? 0;
-  const pages = sample ? 0 : run?.counts.pages ?? 0;
+  const shown = findings.filter((finding) => finding.severity === "attention").slice(0, 5);
+  const attention = run?.counts.attention ?? 0;
+  const improvements = run?.counts.improvements ?? 0;
+  const pages = run?.counts.pages ?? 0;
   const score = scoreOf(attention, improvements);
   const earlier = previousScore(history, run?.finishedAt ?? null);
   const delta = earlier === null ? null : score - earlier;
   const duration = durationOf(run, history);
   const points = history.filter((item) => item.status === "completed" && item.counts).map((item) => item.counts.attention).slice(-8);
-  const showGrid = phase === "ready" || sample;
+  const showGrid = phase === "ready";
 
   return (
     <div className="dash">
@@ -134,9 +129,9 @@ export function OverviewPanel({ allowSample = false }: { allowSample?: boolean }
         </div>
         <Button type="button" loading={crawlBusy} onClick={runCrawl}>{crawlBusy ? "Starting the crawl" : "Run crawl"}</Button>
       </header>
-      {phase === "loading" && !sample ? <DashSkeleton /> : null}
-      {phase === "error" && !sample ? <DashMessage tone="error" message={error} action={<Button type="button" variant="secondary" onClick={load}>Try again</Button>} /> : null}
-      {phase === "empty" && !sample ? (
+      {phase === "loading" ? <LoadingSpinner label="Loading overview" /> : null}
+      {phase === "error" ? <DashMessage tone="error" message={error} action={<Button type="button" variant="secondary" onClick={load}>Try again</Button>} /> : null}
+      {phase === "empty" ? (
         <DashMessage
           tone="empty"
           message="Start a crawl after the client profile is saved. This card fills in from that result."
@@ -154,7 +149,7 @@ export function OverviewPanel({ allowSample = false }: { allowSample?: boolean }
                 <p className="dash-delta">{deltaLabel(delta)}</p>
               </div>
             </div>
-            <p className="dash-note">{sample ? "Sample data is showing. It is not a crawl of the client site." : "Score is 100 minus 12 for each critical issue and 3 for each improvement."}</p>
+            <p className="dash-note">Score is 100 minus 12 for each critical issue and 3 for each improvement.</p>
           </article>
           <article className="dash-card span-4">
             <p className="dash-label">Issues by severity</p>
@@ -200,11 +195,10 @@ export function OverviewPanel({ allowSample = false }: { allowSample?: boolean }
           </article>
           <article className="dash-card span-4">
             <p className="dash-label">Recent activity</p>
-            <Activity run={sample ? null : run} history={sample ? [] : history} />
+            <Activity run={run} history={history} />
           </article>
         </section>
       ) : null}
-      {allowSample ? <Button variant="secondary" onClick={() => setSample((value) => !value)}>{sample ? "Show the latest crawl" : "Load sample data"}</Button> : null}
     </div>
   );
 }
@@ -216,20 +210,6 @@ const cardSlots = [
   { label: "Urgent findings", span: "span-8", shape: "rows" },
   { label: "Recent activity", span: "span-4", shape: "time" },
 ] as const;
-
-function DashSkeleton() {
-  return (
-    <div className="dash-grid" aria-busy="true" aria-label="Loading overview">
-      {cardSlots.map((slot) => (
-        <div key={slot.label} className={`dash-card dash-skel ${slot.span}`} data-shape={slot.shape}>
-          <span />
-          <span />
-          <span />
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function DashMessage({ tone, message, action }: { tone: "empty" | "error"; message: string; action: ReactNode }) {
   return (

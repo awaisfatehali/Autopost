@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check } from "lucide-react";
 
 import { useFeedback } from "./feedback";
+import { LoadingSpinner } from "./ui/loading-spinner";
 import { api } from "../lib/api";
 
 type Settings = {
@@ -26,6 +27,8 @@ type UsageRow = { task: string; model: string; status: string; promptTokens: num
 type MonthRow = { task: string; tokens: number; cost: number; unknownCost: number };
 
 const SOCIAL_TIMES = ["09:00", "12:00", "15:00", "18:00"];
+const HOURS = Array.from({ length: 12 }, (_, index) => String(index + 1));
+const MINUTES = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, "0"));
 
 const empty: Settings = {
   models: { fast: "", writer: "", research: "" },
@@ -99,9 +102,8 @@ export function SettingsForm() {
 
   if (!ready) {
     return (
-      <div className="record" aria-busy="true" aria-label="Loading settings">
-        <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
-        <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
+      <div className="record" aria-busy="true">
+        <LoadingSpinner label="Loading settings" />
       </div>
     );
   }
@@ -116,16 +118,9 @@ export function SettingsForm() {
         {saved ? <span className="saved-mark"><Check size={16} aria-hidden="true" /> Saved</span> : <span className="saved-mark">Unsaved changes</span>}
       </header>
       {message.length > 0 ? <p className="banner" role="status">{message}</p> : null}
-      <div className="record-layout">
-      <nav className="record-nav" aria-label="Settings sections">
-        <a href="#models">AI</a>
-        <a href="#schedule">Autopost</a>
-        <a href="#activity">Activity</a>
-        <a href="#crawl-limits">Crawl</a>
-      </nav>
       <div className="record-main">
       <section id="models" className="dash-card">
-        <h2>Models and budget</h2>
+        <h2>AI</h2>
         <p className="quiet">One model for each job. A paid model stays off until you allow it.</p>
         <div className="grid-2">
           <Text label="Fast model" saved={saved && settings.models.fast.length > 0} value={settings.models.fast} onChange={(value) => { setSaved(false); setSettings({ ...settings, models: { ...settings.models, fast: value } }); }} />
@@ -159,7 +154,7 @@ export function SettingsForm() {
               {["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => <option key={day} value={day}>{day}</option>)}
             </select>
           </label>
-          <Text label="Time" saved={saved && settings.autopost.blog.time.length > 0} value={settings.autopost.blog.time} onChange={(value) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, blog: { ...settings.autopost.blog, time: value } } }); }} />
+          <TimeSelect label="Time" saved={saved && settings.autopost.blog.time.length > 0} value={settings.autopost.blog.time} onChange={(value) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, blog: { ...settings.autopost.blog, time: value } } }); }} />
         </div>
         <h3>Social</h3>
         <label className="label-row">
@@ -175,7 +170,7 @@ export function SettingsForm() {
         </label>
         <div className="grid-2">
           {settings.autopost.social.times.map((time, index) => (
-            <Text key={index} label={`Post ${index + 1} time`} saved={saved && time.length > 0} value={time} onChange={(value) => {
+            <TimeSelect key={index} label={`Post ${index + 1} time`} saved={saved && time.length > 0} value={time} onChange={(value) => {
               const times = settings.autopost.social.times.map((item, itemIndex) => itemIndex === index ? value : item);
               setSaved(false);
               setSettings({ ...settings, autopost: { ...settings.autopost, social: { ...settings.autopost.social, times } } });
@@ -219,7 +214,7 @@ export function SettingsForm() {
         </div>
       </section>
       <section id="activity" className="dash-card">
-        <h2>This month</h2>
+        <h2>Activity</h2>
         {month.length === 0 ? <p>No AI usage this month.</p> : (
           <table className="ledger data-table">
             <thead><tr><th scope="col">Task</th><th scope="col">Tokens</th><th scope="col">Cost</th><th scope="col">Unknown cost rows</th></tr></thead>
@@ -246,9 +241,47 @@ export function SettingsForm() {
         <LogTable rows={usage.map((row) => [row.at, row.task, row.status, row.costState === "unknown" ? "unknown" : String(row.cost)])} />
       </section>
       </div>
+    </div>
+  );
+}
+
+function TimeSelect({ label, value, onChange, saved = false }: { label: string; value: string; onChange: (value: string) => void; saved?: boolean }) {
+  const clock = clockParts(value);
+  function update(next: Partial<ClockParts>) {
+    onChange(toClock({ ...clock, ...next }));
+  }
+  return (
+    <div className="field">
+      <span className="label-row">{label}{saved ? <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span> : null}</span>
+      <div className="time-pick">
+        <select aria-label={`${label} hour`} value={clock.hour} onChange={(event) => update({ hour: event.target.value })}>
+          {HOURS.map((hour) => <option key={hour} value={hour}>{hour}</option>)}
+        </select>
+        <select aria-label={`${label} minute`} value={clock.minute} onChange={(event) => update({ minute: event.target.value })}>
+          {MINUTES.map((minute) => <option key={minute} value={minute}>{minute}</option>)}
+        </select>
+        <select aria-label={`${label} AM or PM`} value={clock.period} onChange={(event) => update({ period: event.target.value === "PM" ? "PM" : "AM" })}>
+          <option value="AM">AM</option>
+          <option value="PM">PM</option>
+        </select>
       </div>
     </div>
   );
+}
+
+type ClockParts = { hour: string; minute: string; period: "AM" | "PM" };
+
+function clockParts(value: string): ClockParts {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  if (match === null) return { hour: "8", minute: "00", period: "AM" };
+  const hour24 = Number(match[1]);
+  return { hour: String(hour24 % 12 === 0 ? 12 : hour24 % 12), minute: match[2], period: hour24 >= 12 ? "PM" : "AM" };
+}
+
+function toClock(clock: ClockParts): string {
+  const hour12 = Number(clock.hour) % 12;
+  const hour24 = clock.period === "PM" ? hour12 + 12 : hour12;
+  return `${String(hour24).padStart(2, "0")}:${clock.minute}`;
 }
 
 function Text({ label, value, onChange, saved = false }: { label: string; value: string; onChange: (value: string) => void; saved?: boolean }) {
@@ -299,7 +332,7 @@ function nextPostLabel(on: string | null, time: string): string {
   if (on === null) {
     return "Save to set the next post. After it is published, choose the day and time for the following week.";
   }
-  const [year, month, day] = on.split("-").map(Number);
+  const [year = 0, month = 1, day = 1] = on.split("-").map(Number);
   const label = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, (month ?? 1) - 1, day ?? 1)));
   return `Next post: ${label} at ${time}. After it is published, choose the day and time for the following week.`;
 }

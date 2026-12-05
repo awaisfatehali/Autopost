@@ -5,6 +5,7 @@ import { cookieOptions, SESSION_COOKIE } from "../../../src/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 

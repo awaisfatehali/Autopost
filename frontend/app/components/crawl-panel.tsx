@@ -26,12 +26,14 @@ import {
   type FoldedPage,
 } from "../lib/crawl-display";
 import { fixAction, fixKind } from "../lib/fixable";
+import { IssueCard } from "./crawl/issue-card";
 import { useFeedback } from "./feedback";
 import { FixReview, type FixView } from "./fix-review";
 import { Button } from "./ui/button";
 import { SelectField, TextField } from "./ui/fields";
 import { Menu } from "./ui/overlay";
-import { EmptyState, ErrorState, SkeletonBlock } from "./ui/states";
+import { LoadingSpinner } from "./ui/loading-spinner";
+import { EmptyState, ErrorState } from "./ui/states";
 import { StatusChip, StatusMark } from "./ui/status";
 
 type Severity = "attention" | "improvement";
@@ -277,12 +279,8 @@ export function CrawlPanel() {
 
   if (!loaded || !historyLoaded) {
     return (
-      <div className="crawl" aria-busy="true" aria-label="Loading crawl">
-        <div className="dash-card dash-skel" data-shape="bar"><span /><span /><span /></div>
-        <div className="crawl-split">
-          <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
-          <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
-        </div>
+      <div className="crawl" aria-busy="true">
+        <LoadingSpinner label="Loading crawl" />
       </div>
     );
   }
@@ -329,7 +327,7 @@ export function CrawlPanel() {
           A crawl reads the public pages of your site and lists what to improve.
         </EmptyState>
       ) : null}
-      {active !== null && run === null ? <SkeletonBlock /> : null}
+      {active !== null && run === null ? <LoadingSpinner label="Loading crawl" /> : null}
       {run !== null && phase !== "empty" ? (
         <div className={showingPrevious ? "is-dim stack" : "stack"}>
           {running ? <p className="quiet" role="status">{showingPrevious ? "A crawl is in progress. These results are from the previous crawl." : "A crawl is in progress. Results update as pages are checked."}</p> : null}
@@ -382,38 +380,26 @@ export function CrawlPanel() {
                 <FilterChip selected={filter === "fixable"} onClick={() => setFilter("fixable")}>{`Can fix in one click ${fixable}`}</FilterChip>
               </div>
               {issueRows.length === 0 ? <p>No findings in this crawl.</p> : (
-                <div className="ledger-wrap">
-                  <table className="ledger data-table labeled-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Issue</th>
-                        <th scope="col" className="tight">Type</th>
-                        <th scope="col">What needs attention</th>
-                        <th scope="col">How to fix it</th>
-                        <th scope="col" className="tight">Pages</th>
-                        <th scope="col" className="tight">Status</th>
-                        <th scope="col" className="tight">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {issueRows.map((item) => {
-                        const pageCount = new Set(item.findings.map((finding) => finding.foldKey)).size;
-                        const done = completed.has(item.rule.id);
-                        return (
-                          <tr key={item.rule.id}>
-                            <th scope="row" data-label="Issue">{item.rule.title}</th>
-                            <td className="tight" data-label="Type">{item.rule.severity === "attention" ? "Critical" : "Improvement"}</td>
-                            <td data-label="What needs attention">{item.rule.why}</td>
-                            <td data-label="How to fix it">{item.rule.how}</td>
-                            <td className="tight" data-label="Pages">{pageCount}</td>
-                            <td className="tight" data-label="Status">{done ? <StatusChip tone="good">Complete</StatusChip> : <StatusChip tone={item.rule.severity === "attention" ? "attention" : "improve"}>{item.rule.severity === "attention" ? "Needs attention" : "Open"}</StatusChip>}</td>
-                            <td className="tight" data-label="Action">{done ? <span className="saved-mark">Fix applied</span> : <FixControl ruleId={item.rule.id} scanReady={scanReady} scanMessage={scanMessage} onReview={setReview} />}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                  {issueRows.map((item) => {
+                    const pageCount = new Set(item.findings.map((finding) => finding.foldKey)).size;
+                    const done = completed.has(item.rule.id);
+                    const critical = item.rule.severity === "attention";
+                    return (
+                      <li key={item.rule.id} className="min-w-0">
+                        <IssueCard
+                          title={item.rule.title}
+                          severity={item.rule.severity}
+                          why={item.rule.why}
+                          how={item.rule.how}
+                          pagesLabel={plural(pageCount, "page")}
+                          status={done ? <StatusChip tone="good">Complete</StatusChip> : <StatusChip tone={critical ? "attention" : "improve"}>{critical ? "Needs attention" : "Open"}</StatusChip>}
+                          action={done ? <span className="saved-mark">Fix applied</span> : <FixControl ruleId={item.rule.id} scanReady={scanReady} scanMessage={scanMessage} onReview={setReview} />}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
             </section>
           ) : null}

@@ -5,8 +5,8 @@ import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 
 import { api, errorMessage } from "../lib/api";
+import { LoadingSpinner } from "./ui/loading-spinner";
 import { Button } from "./ui/button";
-import { Dialog } from "./ui/overlay";
 import { StatusChip } from "./ui/status";
 
 type Handle = { platform: string; handle: string; profileUrl: string };
@@ -64,7 +64,6 @@ export function ProfileForm() {
   const [exists, setExists] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [ignoreRobots, setIgnoreRobots] = useState(false);
-  const [confirmRobots, setConfirmRobots] = useState(false);
   const [ready, setReady] = useState(false);
   const [baseline, setBaseline] = useState("");
 
@@ -112,9 +111,8 @@ export function ProfileForm() {
 
   if (!ready) {
     return (
-      <div className="record" aria-busy="true" aria-label="Loading profile">
-        <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
-        <div className="dash-card dash-skel" data-shape="rows"><span /><span /><span /></div>
+      <div className="record" aria-busy="true">
+        <LoadingSpinner label="Loading profile" />
       </div>
     );
   }
@@ -136,42 +134,18 @@ export function ProfileForm() {
           type="checkbox"
           checked={ignoreRobots}
           onChange={(event) => {
-            if (event.target.checked) {
-              setConfirmRobots(true);
-              return;
-            }
-            void api("/api/profile/robots", "POST", { ignoreRobots: false, confirm: false }, { success: { title: "Robots rules are on", message: "The crawl will follow robots.txt.", next: "Start a crawl when you want fresh results." } }).then((result) => {
-              if (result.ok) {
-                setIgnoreRobots(false);
-              }
+            const ignore = event.target.checked;
+            void api("/api/profile/robots", "POST", { ignoreRobots: ignore, confirm: ignore }).then((result) => {
+              if (result.ok) setIgnoreRobots(ignore);
             });
           }}
         />
         <span className="switch-ui" aria-hidden="true" />
         Ignore robots.txt (I manage this site)
       </label>
-      <Dialog open={confirmRobots} title="Ignore robots.txt?" onClose={() => setConfirmRobots(false)}>
-        <p>The crawl will fetch pages your robots.txt tells crawlers to skip. Turn this on only if you manage this site.</p>
-        <Button type="button" onClick={() => {
-          setConfirmRobots(false);
-          void api("/api/profile/robots", "POST", { ignoreRobots: true, confirm: true }, { success: { title: "Robots rules are off", message: "The crawl will fetch pages robots.txt asks crawlers to skip.", next: "Use this only because you manage the site." } }).then((result) => {
-            if (result.ok) {
-              setIgnoreRobots(true);
-            }
-          });
-        }}>Turn it on</Button>
-      </Dialog>
-      <div className="record-layout">
-      <nav className="record-nav" aria-label="Profile sections">
-        <a href="#target">Website</a>
-        <a href="#business">Business</a>
-        <a href="#brand">Brand</a>
-        <a href="#facts">Facts</a>
-        <a href="#social">Contact</a>
-      </nav>
       <div className="record-main">
       <section id="target" className="dash-card">
-        <h2>Website target</h2>
+        <h2>Website</h2>
         <p className="quiet">These fields identify the site. After the first save, use Change target. A new target is never compared with the previous site.</p>
         <div className="grid-2">
           <Text label="Site URL" value={profile.siteUrl} disabled={exists} saved={savedMark && profile.siteUrl.length > 0} error={messageFor(errors, "siteUrl")} onChange={(value) => setProfile({ ...profile, siteUrl: value })} />
@@ -214,7 +188,7 @@ export function ProfileForm() {
         <Lines label="Required disclaimers" value={[profile.disclaimers]} saved={savedMark && profile.disclaimers.length > 0} error={messageFor(errors, "disclaimers")} onChange={(value) => setProfile({ ...profile, disclaimers: value.join("\n") })} />
       </section>
       <section id="social" className="dash-card">
-        <h2>Social handles</h2>
+        <h2>Contact</h2>
         {profile.socialHandles.map((item, index) => (
           <div className="grid-2" key={index}>
             <label>
@@ -236,7 +210,6 @@ export function ProfileForm() {
           <Button type="button" onClick={save}>{exists ? "Save profile" : "Create profile"}</Button>
         </div>
       ) : null}
-      </div>
       </div>
     </div>
   );

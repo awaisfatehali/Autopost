@@ -1,16 +1,9 @@
 import type { ReactNode } from "react";
 import { Button } from "./button";
+import { LoadingSpinner } from "./loading-spinner";
 
-export function SkeletonBlock() {
-  return (
-    <div className="skeleton-stack" aria-hidden="true">
-      <div className="skeleton lg" />
-      <div className="skeleton md" />
-      <div className="skeleton" />
-      <div className="skeleton sm" />
-      <div className="skeleton md" />
-    </div>
-  );
+export function SkeletonBlock({ label = "Loading…" }: { label?: string }) {
+  return <LoadingSpinner label={label} />;
 }
 
 export function EmptyState({ title, children, action }: { title: string; children: string; action?: ReactNode }) {

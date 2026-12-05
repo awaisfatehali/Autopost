@@ -1,10 +1,11 @@
 "use client";
 
-import { Check, CircleAlert, Info, TriangleAlert } from "lucide-react";
+import { Check, CircleAlert, Info, TriangleAlert, X } from "lucide-react";
 import { Component, createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { reportNotice, setFeedbackBridge, type BridgeNotice, type ProgressHandle } from "../lib/feedback-bridge";
-import { detailText, dismissCurrent, emptyFeedback, escapeCloses, popupLive, popupRole, pushNotice, updateCurrent, type FeedbackItem, type FeedbackState } from "../lib/feedback-queue";
+import { dismissCurrent, emptyFeedback, escapeCloses, popupLive, popupRole, pushNotice, updateCurrent, type FeedbackItem, type FeedbackState } from "../lib/feedback-queue";
+import { SpinMark } from "./ui/loading-spinner";
 import { Dialog } from "./ui/overlay";
 
 type ConfirmInput = {
@@ -150,8 +151,6 @@ function toItem(notice: BridgeNotice): HostItem {
 type HostItem = FeedbackItem & { resolve?: (value: boolean) => void };
 
 function FeedbackHost({ item, onClose }: { item: HostItem | null; onClose: (result?: boolean) => void }) {
-  const [details, setDetails] = useState(false);
-  const [copied, setCopied] = useState(false);
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;
@@ -167,12 +166,24 @@ function FeedbackHost({ item, onClose }: { item: HostItem | null; onClose: (resu
   if (item === null) {
     return null;
   }
-  const Icon = icons[item.kind];
   const dismissible = escapeCloses(item);
+  if (item.kind === "error" || item.kind === "warning") {
+    return (
+      <Dialog open title={item.title} hideTitle className="feedback-dialog" role={popupRole(item.kind)} live={popupLive(item.kind)} dismissible={dismissible} onClose={() => { if (dismissible) onClose(false); }}>
+        <div className="feedback-error">
+          <p>{item.message}</p>
+          <button type="button" className="feedback-close" aria-label="Close" autoFocus onClick={() => onClose()}>
+            <X aria-hidden="true" size={20} />
+          </button>
+        </div>
+      </Dialog>
+    );
+  }
+  const Icon = icons[item.kind];
   return (
     <Dialog open title={item.title} className="feedback-dialog" role={popupRole(item.kind)} live={popupLive(item.kind)} dismissible={dismissible} onClose={() => { if (dismissible) onClose(false); }}>
       <div className="feedback-body">
-        <Icon aria-hidden="true" size={22} />
+        {item.kind === "progress" ? <SpinMark size={22} /> : <Icon aria-hidden="true" size={22} />}
         <div className="stack">
           <p>{item.message}</p>
           {item.next ? <p><strong>What to do next. </strong>{item.next}</p> : null}
@@ -185,21 +196,8 @@ function FeedbackHost({ item, onClose }: { item: HostItem | null; onClose: (resu
           {item.kind !== "confirm" && item.kind !== "progress" ? (
             <div className="row feedback-actions">
               {item.action?.href ? <a className="btn btn-primary" href={item.action.href}>{item.action.label}</a> : null}
-              <button type="button" className="btn btn-secondary" autoFocus={item.kind === "error" || item.kind === "warning"} onClick={() => onClose()}>Close</button>
+              <button type="button" className="btn btn-secondary" onClick={() => onClose()}>Close</button>
             </div>
-          ) : null}
-          {item.kind === "error" || item.kind === "warning" ? (
-            <details onToggle={(event) => setDetails(event.currentTarget.open)}>
-              <summary>Show details</summary>
-              {details ? (
-                <div className="stack">
-                  <pre className="feedback-details">{detailText(item)}</pre>
-                  <button type="button" className="btn btn-quiet" onClick={() => { void navigator.clipboard?.writeText(detailText(item)).then(() => setCopied(true)); }}>
-                    {copied ? "Copied" : "Copy details"}
-                  </button>
-                </div>
-              ) : null}
-            </details>
           ) : null}
         </div>
       </div>
