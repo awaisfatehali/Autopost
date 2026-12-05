@@ -5,7 +5,7 @@
   "description": "Workspace root. The website is frontend. The API bundle is built here for Vercel.",
   "scripts": {
     "dev": "echo Run npm run dev inside frontend and backend.",
-    "postinstall": "esbuild api/entry.ts --bundle --platform=node --target=node20 --format=cjs --packages=external --outfile=api/server.cjs"
+    "postinstall": "esbuild lib/vercel-entry.ts --bundle --platform=node --target=node20 --format=cjs --packages=external --outfile=lib/server.cjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
