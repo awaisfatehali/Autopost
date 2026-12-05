@@ -2,8 +2,18 @@
   "name": "client-seo",
   "version": "0.1.0",
   "private": true,
-  "description": "Workspace root. The deployable apps are frontend and backend.",
+  "description": "Workspace root. The website is frontend. The API bundle is built here for Vercel.",
   "scripts": {
-    "dev": "echo Run npm run dev inside frontend and backend."
+    "dev": "echo Run npm run dev inside frontend and backend.",
+    "postinstall": "esbuild api/entry.ts --bundle --platform=node --target=node20 --format=cjs --packages=external --outfile=api/server.cjs"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "esbuild": "^0.25.5",
+    "express": "^4.21.2",
+    "helmet": "^8.1.0",
+    "mongodb": "^6.20.0",
+    "zod": "^3.24.2"
   }
 }

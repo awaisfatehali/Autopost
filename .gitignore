@@ -1,4 +1,5 @@
 node_modules
+api/server.cjs
 .vercel
 .next
 out
