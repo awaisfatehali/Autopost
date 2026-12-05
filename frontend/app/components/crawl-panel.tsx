@@ -688,7 +688,7 @@ function FixControl({ ruleId, scanReady, scanMessage, onReview }: {
 }) {
   const [notice, setNotice] = useState("");
   const action = fixAction(ruleId, scanReady, scanMessage);
-  if (action.kind === "manual") return <span>Fix manually</span>;
+  if (action.kind === "manual") return <span>{action.label}</span>;
   if (action.kind === "blocked") return <a href="/fixes">{scanMessage.length > 0 ? scanMessage : "Run and confirm the repo scan first."}</a>;
   return (
     <>

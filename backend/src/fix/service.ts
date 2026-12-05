@@ -84,7 +84,7 @@ export async function draftFix(db: Db, env: AppEnv, actor: string, now: Date, in
   confirmCanonical?: boolean;
 }): Promise<{ ok: true; fix: ReturnType<typeof publicFix> } | { ok: false; message: string }> {
   if (fixKind(input.ruleId) === "manual") {
-    return { ok: false, message: "Fix manually." };
+    return { ok: false, message: "This one cannot be changed from here." };
   }
   const loaded = await connected(db, env);
   if (!loaded.ok) {

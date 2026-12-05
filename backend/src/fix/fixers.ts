@@ -48,7 +48,7 @@ export function newSiteFile(ruleId: string): string | null {
 
 export function buildPatch(ruleId: string, input: PatchInput): PatchResult {
   if (fixKind(ruleId) === "manual") {
-    return { ok: false, reason: "Fix this one by hand." };
+    return { ok: false, reason: "This one cannot be changed from here." };
   }
   if (ruleId === "twitter.missing") {
     return withWarnings(insertInHead(input.source, `<meta name="twitter:card" content="summary">`, /<meta\b[^>]*name=["']twitter:card["']/i));

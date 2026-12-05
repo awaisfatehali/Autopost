@@ -17,7 +17,7 @@ export function fixKind(ruleId: string): "mechanical" | "text" | "model" | "manu
 
 export function shipAction(ruleId: string, state: string | null, scanReady: boolean): { kind: "ship" | "manual" | "done" | "blocked"; label: string } {
   if (fixKind(ruleId) === "manual") {
-    return { kind: "manual", label: "Fix manually" };
+    return { kind: "manual", label: "Use AI to fix" };
   }
   if (state === "pr_open") {
     return { kind: "done", label: "Pull request open" };
@@ -33,7 +33,7 @@ export function shipAction(ruleId: string, state: string | null, scanReady: bool
 
 export function fixAction(ruleId: string, scanReady: boolean, scanMessage: string): { kind: "fix" | "manual" | "blocked"; label: string } {
   if (fixKind(ruleId) === "manual") {
-    return { kind: "manual", label: "Fix manually" };
+    return { kind: "manual", label: "Use AI to fix" };
   }
   if (!scanReady) {
     return { kind: "blocked", label: scanMessage.length > 0 ? scanMessage : "Run and confirm the repo scan first." };

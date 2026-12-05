@@ -23,7 +23,7 @@ export function prepareFix(input: {
   permissionsOk: boolean;
 }): { ok: true; files: FixFile[]; warnings: string[] } | { ok: false; reason: string } {
   if (fixKind(input.ruleId) === "manual") {
-    return { ok: false, reason: "Fix manually." };
+    return { ok: false, reason: "This one cannot be changed from here." };
   }
   if (!input.permissionsOk) {
     return { ok: false, reason: "The GitHub installation needs Contents and Pull requests write permission." };
