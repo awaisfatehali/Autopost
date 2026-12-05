@@ -49,7 +49,7 @@ async function main(): Promise<void> {
       parentSha: head.sha,
       treeSha: head.treeSha,
       message: "Add a smoke-test note",
-      files: [{ path: "docs/autopost-smoke.txt", content: "Client SEO smoke test. This file is safe to delete.\n" }],
+      files: [{ path: "docs/autopost-smoke.txt", content: "AutoPost AI smoke test. This file is safe to delete.\n" }],
     });
     if (!committed.ok) {
       throw new Error(committed.message);

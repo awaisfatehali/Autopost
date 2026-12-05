@@ -4,24 +4,21 @@ import { ChevronDown, FileText, Gauge, Heading, Image, Info, Search, Share2, Typ
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, errorMessage } from "../lib/api";
+import { APP_NAME } from "../config";
+import { buildCrawlReport, downloadHtml, type ReportIssue } from "../lib/crawl-report";
 import {
   aliasNote,
   crawlPhase,
   fixableFindings,
-  foldPageRows,
-  foundVia,
   friendlyWhen,
   historyStatus,
   historyWhen,
   improvementDelta,
-  loadLabel,
-  pageStatus,
   plural,
   queuedIsStale,
   relativeSitePath,
   scanChip,
   sinceLabel,
-  siteBasePath,
   summaryLine,
   type FoldedPage,
 } from "../lib/crawl-display";
@@ -30,7 +27,6 @@ import { IssueCard } from "./crawl/issue-card";
 import { useFeedback } from "./feedback";
 import { FixReview, type FixView } from "./fix-review";
 import { Button } from "./ui/button";
-import { SelectField, TextField } from "./ui/fields";
 import { Menu } from "./ui/overlay";
 import { LoadingSpinner } from "./ui/loading-spinner";
 import { EmptyState, ErrorState } from "./ui/states";
@@ -92,17 +88,13 @@ export function CrawlPanel() {
   const [active, setActive] = useState<Run | null>(null);
   const followCurrent = useRef(true);
   const told = useRef("");
-  const [pages, setPages] = useState<PageRow[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
   const [history, setHistory] = useState<Run[]>([]);
   const [filter, setFilter] = useState<"all" | Severity | "fixable">("all");
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [pageIndex, setPageIndex] = useState(0);
   const [error, setError] = useState("");
-  const [explained, setExplained] = useState("");
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [scanMessage, setScanMessage] = useState("");
   const [scanReady, setScanReady] = useState(false);
   const [scanBusy, setScanBusy] = useState("");
@@ -112,14 +104,11 @@ export function CrawlPanel() {
   const [now, setNow] = useState(() => new Date());
   const [seenAt, setSeenAt] = useState<Record<string, string>>({});
   const [older, setOlder] = useState(false);
-  const [openPage, setOpenPage] = useState<string | null>(null);
-  const [order, setOrder] = useState<"path" | "issues">("path");
   const [doneRules, setDoneRules] = useState<string[]>([]);
 
   function applyBody(data: Record<string, unknown>) {
     setError("");
     setRun(isRun(data.run) ? data.run : null);
-    setPages(Array.isArray(data.pages) ? data.pages.filter(isPage) : []);
     setFindings(Array.isArray(data.findings) ? data.findings.filter(isFinding) : []);
     setRules(Array.isArray(data.rules) ? data.rules.filter(isRule) : []);
   }
@@ -245,8 +234,6 @@ export function CrawlPanel() {
   const running = active !== null;
   const showingPrevious = active !== null && run !== null && run.runId !== active.runId;
   const phase = crawlPhase(run);
-  const base = siteBasePath(pages.map((page) => page.path));
-  const folded = foldPageRows(pages.map(toFold));
   const visibleFindings = findings.filter((finding) => {
     if (filter === "all") return true;
     if (filter === "fixable") return fixKind(finding.ruleId) !== "manual";
@@ -257,14 +244,6 @@ export function CrawlPanel() {
   const fixable = fixableFindings(findings.map((finding) => finding.ruleId));
   const note = run === null ? null : aliasNote(run.counts.addresses, run.counts.pages);
   const when = run?.finishedAt ? friendlyWhen(run.finishedAt, now, zone) : null;
-  const htmlRows = folded.filter((page) => page.fileKind === "page" && page.html);
-  const fileRows = folded.filter((page) => page.fileKind === "file" || !page.html);
-  const filteredPages = htmlRows.filter((page) => matches(page, query, statusFilter, findings));
-  const pageSize = 10;
-  const pageCount = Math.max(1, Math.ceil(filteredPages.length / pageSize));
-  const ranked = [...filteredPages].sort((left, right) => order === "issues" ? pageIssueCount(right, findings) - pageIssueCount(left, findings) : left.displayPath.localeCompare(right.displayPath));
-  const shown = ranked.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize);
-  const selectedPage = ranked.find((page) => page.path === openPage) ?? null;
   const historyRows = older ? history : history.slice(0, 5);
   const newestId = history.reduce<{ id: string; time: number } | null>((best, item) => {
     const stamp = item.finishedAt ?? item.startedAt;
@@ -303,11 +282,7 @@ export function CrawlPanel() {
             <Button disabled={busy} loading={busy} onClick={() => act("/api/crawls", {})}>{busy ? "Starting the crawl" : "Run crawl"}</Button>
           )}
           {run !== null ? (
-            <Button variant="secondary" disabled={busy} onClick={() => {
-              void api("/api/crawls/explain", "POST", {}, { progress: "Reading the stored crawl." }).then((result) => {
-                if (isRecord(result.data) && typeof result.data.summary === "string") setExplained(result.data.summary);
-              });
-            }}>Explain this report</Button>
+            <Button variant="secondary" disabled={downloading} loading={downloading} onClick={() => void downloadReport()}>{downloading ? "Preparing the report" : "Download Report"}</Button>
           ) : null}
           <Button variant="secondary" disabled={scanBusy.length > 0} onClick={() => void runRepoScan()}>{scanBusy === "run" ? "Scanning the repository" : "Run repo scan"}</Button>
           <Button variant="secondary" disabled={scanBusy.length > 0} onClick={() => void confirmRepoScan()}>{scanBusy === "confirm" ? "Confirming the scan" : "Confirm scan"}</Button>
@@ -332,7 +307,6 @@ export function CrawlPanel() {
         <div className={showingPrevious ? "is-dim stack" : "stack"}>
           {running ? <p className="quiet" role="status">{showingPrevious ? "A crawl is in progress. These results are from the previous crawl." : "A crawl is in progress. Results update as pages are checked."}</p> : null}
           <PhaseNote phase={phase} message={run.message} />
-          {explained.length > 0 ? <p className="prose">{explained}</p> : null}
           <section className="sheet audit-sheet stack">
             <div className="row">
               <StatusMark tone={attentionPages === 0 ? "good" : "attention"} hideLabel />
@@ -403,63 +377,6 @@ export function CrawlPanel() {
               )}
             </section>
           ) : null}
-          {pages.length > 0 ? (
-            <div className="crawl-split">
-              <section className="dash-card crawl-table-card">
-                <div className="row">
-                  <TextField label="Search" value={query} onChange={(event) => { setQuery(event.target.value); setPageIndex(0); }} />
-                  <SelectField label="Status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageIndex(0); }}>
-                    <option value="all">All</option>
-                    <option value="attention">Needs attention</option>
-                    <option value="improvement">Improvements</option>
-                    <option value="good">Good</option>
-                  </SelectField>
-                </div>
-                <p className="dash-note">{`Showing ${plural(filteredPages.length, "page")}`}</p>
-                <div className="ledger-wrap">
-                  <table className="ledger pages-table labeled-table">
-                    <thead>
-                      <tr>
-                        <th scope="col"><button type="button" className="btn btn-quiet btn-sm" onClick={() => setOrder("path")}>Page</button></th>
-                        <th scope="col">Status</th>
-                        <th scope="col"><button type="button" className="btn btn-quiet btn-sm" onClick={() => setOrder("issues")}>Issues</button></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {shown.map((page) => (
-                        <PageLine key={`${page.foldKey}-${page.path}`} page={page} findings={findings} open={openPage === page.path} onToggle={() => setOpenPage(openPage === page.path ? null : page.path)} />
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {pageCount > 1 ? (
-                  <div className="pager">
-                    <Button variant="secondary" disabled={pageIndex === 0} onClick={() => setPageIndex((value) => value - 1)}>Previous</Button>
-                    <span>{pageIndex + 1} of {pageCount}</span>
-                    <Button variant="secondary" disabled={pageIndex + 1 >= pageCount} onClick={() => setPageIndex((value) => value + 1)}>Next</Button>
-                  </div>
-                ) : null}
-                {fileRows.length > 0 ? (
-                  <div className="stack">
-                    <h3>Files</h3>
-                    <ul>
-                      {fileRows.map((file) => (
-                        <li key={file.path}>{file.displayPath} <StatusChip tone="unknown" mark={false}>File</StatusChip></li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </section>
-              <aside className={selectedPage ? "dash-card crawl-detail is-open" : "dash-card crawl-detail"}>
-                {selectedPage === null ? (
-                  <p className="dash-note">Select a page to see its issues, the explanation, and the stored crawl facts.</p>
-                ) : (
-                  <PageDetail page={selectedPage} findings={findings} copy={copy} runId={run.runId} scanReady={scanReady} scanMessage={scanMessage} onReview={setReview} base={base} sourcePages={pages} onClose={() => setOpenPage(null)} />
-                )}
-              </aside>
-            </div>
-          ) : null}
-          {pages.length === 0 ? <p>No pages in this crawl.</p> : null}
           {history.length >= 0 ? (
         <section className="stack">
           {history.length === 0 ? <p>No crawls yet.</p> : (
@@ -530,6 +447,35 @@ export function CrawlPanel() {
     }).then((yes) => {
       if (yes) act("/api/crawls/cancel", { runId });
     });
+  }
+
+  async function downloadReport() {
+    if (run === null) return;
+    setDownloading(true);
+    const identity = await siteIdentity();
+    const crawled = run.finishedAt === null ? now : new Date(run.finishedAt);
+    const items = reportItems(findings, copy);
+    const html = buildCrawlReport({
+      appName: APP_NAME,
+      businessName: identity.businessName,
+      siteUrl: identity.siteUrl,
+      crawledAt: run.finishedAt === null ? "Not finished" : friendlyWhen(run.finishedAt, now, zone).exact,
+      generatedAt: friendlyWhen(now.toISOString(), now, zone).exact,
+      headline: attentionPages === 0 ? "No urgent problems found" : attentionPages === 1 ? "1 page needs attention" : `${attentionPages} pages need attention`,
+      summary: summaryLine({ pages: run.counts.pages, improvements: run.counts.improvements, attention: run.counts.attention, fixable, scanReady }),
+      pages: run.counts.pages,
+      issues: run.counts.attention + run.counts.improvements,
+      critical: run.counts.attention,
+      duration: crawlDuration(run),
+      comparison: phase === "ready" && run.comparison.previousFinishedAt !== null
+        ? `${sinceLabel(run.comparison.previousFinishedAt, now, zone).replace(/^since your crawl /, "Compared with your crawl ")}. ${plural(run.comparison.fixed.length, "fixed", "fixed")}, ${plural(run.comparison.fresh.length, "new", "new")}, ${run.comparison.unchanged} unchanged, ${plural(run.comparison.notRechecked.length, "page")} not rechecked.`
+        : null,
+      notes: [note, run.pagespeedSkipped ? "Page speed data was not available, and JavaScript-only checks were skipped. The other checks still ran." : null].filter((line): line is string => line !== null),
+      items,
+    });
+    const stamp = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(crawled);
+    downloadHtml(`autopost-ai-report-${stamp}.html`, html);
+    setDownloading(false);
   }
 
   function act(path: string, body: unknown) {
@@ -706,63 +652,45 @@ function FixControl({ ruleId, scanReady, scanMessage, onReview }: {
   );
 }
 
-function PageDetail({ page, findings, copy, runId, scanReady, scanMessage, onReview, base, sourcePages, onClose }: {
-  page: FoldedPage;
-  findings: Finding[];
-  copy: Map<string, Rule>;
-  runId: string;
-  scanReady: boolean;
-  scanMessage: string;
-  onReview: (fix: FixView) => void;
-  base: string;
-  sourcePages: PageRow[];
-  onClose: () => void;
-}) {
-  const related = findings.filter((finding) => finding.foldKey === page.foldKey || finding.paths.includes(page.path));
-  return (
-    <div className="stack">
-      <div className="row">
-        <h2>{page.title ?? "Untitled page"}</h2>
-        <Button variant="quiet" size="sm" onClick={onClose}>Close</Button>
-      </div>
-      <p className="dash-url" title={page.displayPath}>{page.displayPath}</p>
-      <dl className="ledger-dl">
-        <div><dt>Load</dt><dd>{loadLabel(page.status)}</dd></div>
-        <div><dt>Found via</dt><dd>{foundVia(page.via)}</dd></div>
-        {typeof page.loadTimeMs === "number" ? <div><dt>Load time</dt><dd>{`${page.loadTimeMs} ms`}</dd></div> : null}
-        {page.canonical !== null ? <div><dt>Canonical</dt><dd>{page.canonical}</dd></div> : null}
-        <div><dt>Open page</dt><dd><a href={page.openUrl}>Open</a></dd></div>
-      </dl>
-      {related.length === 0 ? <p className="dash-note">This page has no stored issues.</p> : related.map((finding) => {
-        const rule = copy.get(finding.ruleId);
-        if (rule === undefined) return null;
-        return <Issue key={finding.ruleId} item={{ rule, findings: [finding] }} scanReady={scanReady} scanMessage={scanMessage} onReview={onReview} base={base} pages={sourcePages} onlyPath={page.path} />;
-      })}
-      <StoredRecord runId={runId} foldKey={page.foldKey} copy={copy} />
-    </div>
-  );
+function reportItems(findings: Finding[], copy: Map<string, Rule>): ReportIssue[] {
+  const byRule = new Map<string, Finding[]>();
+  for (const finding of findings) {
+    const list = byRule.get(finding.ruleId) ?? [];
+    list.push(finding);
+    byRule.set(finding.ruleId, list);
+  }
+  const items: ReportIssue[] = [];
+  for (const [id, rows] of byRule) {
+    const rule = copy.get(id);
+    if (rule === undefined) continue;
+    const pages = [...new Set(rows.flatMap((row) => row.paths.length > 0 ? row.paths : [row.foldKey]))];
+    const seen = [...new Set(rows.map((row) => row.evidence.trim()).filter((line) => line.length > 0 && line.toLowerCase() !== "none"))].slice(0, 3);
+    items.push({
+      title: rule.title,
+      severity: rule.severity,
+      topic: TOPIC[rule.topic]?.label ?? rule.topic,
+      why: rule.why,
+      how: rule.how,
+      pages,
+      seen,
+    });
+  }
+  items.sort((left, right) => Number(right.severity === "attention") - Number(left.severity === "attention") || right.pages.length - left.pages.length);
+  return items;
 }
 
-function PageLine({ page, findings, open, onToggle }: { page: FoldedPage; findings: Finding[]; open: boolean; onToggle: () => void }) {
-  const related = findings.filter((finding) => finding.foldKey === page.foldKey || finding.paths.includes(page.path));
-  const attention = related.filter((finding) => finding.severity === "attention").length;
-  const improvements = related.filter((finding) => finding.severity === "improvement").length;
-  const status = pageStatus(attention, improvements);
-  return (
-    <tr className={open ? "is-selected" : undefined}>
-      <td data-label="Page">
-        <div>{page.title ?? "Untitled page"}</div>
-        <div className="caption" title={page.displayPath}>{page.displayPath}</div>
-        {page.aliases.length > 0 ? <div className="caption">Also reachable at {page.aliases.join(", ")}</div> : null}
-      </td>
-      <td data-label="Status"><StatusChip tone={status.tone}>{status.label}</StatusChip></td>
-      <td data-label="Issues"><button type="button" className="btn btn-quiet btn-sm" aria-pressed={open} onClick={onToggle}>{pageIssueCount(page, findings)}</button></td>
-    </tr>
-  );
-}
-
-function pageIssueCount(page: FoldedPage, findings: Finding[]): number {
-  return findings.filter((finding) => finding.foldKey === page.foldKey || finding.paths.includes(page.path)).length;
+async function siteIdentity(): Promise<{ businessName: string; siteUrl: string }> {
+  const result = await api("/api/profile", "GET", undefined, { silent: true });
+  if (!isRecord(result.data) || !isRecord(result.data.profile)) return { businessName: "Your site", siteUrl: "" };
+  const profile = result.data.profile;
+  const siteUrl = typeof profile.siteUrl === "string" ? profile.siteUrl.trim() : "";
+  const businessName = typeof profile.businessName === "string" ? profile.businessName.trim() : "";
+  if (businessName.length > 0) return { businessName, siteUrl };
+  try {
+    return { businessName: new URL(siteUrl).host, siteUrl };
+  } catch {
+    return { businessName: "Your site", siteUrl };
+  }
 }
 
 function crawlDuration(run: Run): string {
@@ -772,59 +700,6 @@ function crawlDuration(run: Run): string {
   const seconds = Math.round(ms / 1000);
   if (seconds < 60) return `${seconds}s`;
   return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-}
-
-function StoredRecord({ runId, foldKey, copy }: { runId: string; foldKey: string; copy: Map<string, Rule> }) {
-  const [open, setOpen] = useState(false);
-  const [body, setBody] = useState<Record<string, unknown> | null>(null);
-  if (runId.length === 0) return null;
-  return (
-    <div className="stack">
-      <button type="button" className="btn btn-quiet" aria-expanded={open} onClick={() => {
-        setOpen((value) => !value);
-        if (body === null) {
-          void api(`/api/crawls/page?runId=${encodeURIComponent(runId)}&foldKey=${encodeURIComponent(foldKey)}`, "GET").then((result) => {
-            if (isRecord(result.data) && isRecord(result.data.model)) setBody(result.data.model);
-          });
-        }
-      }}>Page details</button>
-      {open && body !== null ? <PageFacts model={body} copy={copy} /> : null}
-    </div>
-  );
-}
-
-function PageFacts({ model, copy }: { model: Record<string, unknown>; copy: Map<string, Rule> }) {
-  const page = isRecord(model.page) ? model.page : {};
-  const content = isRecord(model.content) ? model.content : {};
-  const scan = isRecord(model.scan) ? model.scan : {};
-  const findings = Array.isArray(model.findings) ? model.findings.filter(isRecord) : [];
-  const links = Array.isArray(model.links) ? model.links.filter(isRecord) : [];
-  const images = Array.isArray(model.images) ? model.images.filter(isRecord) : [];
-  const facts = Array.isArray(page.facts) ? page.facts.filter(isRecord) : [];
-  const headings = Array.isArray(page.headings) ? page.headings.filter(isRecord) : [];
-  return (
-    <div className="sheet stack prose">
-      <h3>What the crawler stored</h3>
-      <p>{text(scan.note) || "Stored from the crawl."}</p>
-      <dl className="ledger-dl">
-        <div><dt>Title</dt><dd>{text(page.title) || "Not stored"}</dd></div>
-        <div><dt>Description</dt><dd>{text(page.description) || "Not stored"}</dd></div>
-        <div><dt>Words</dt><dd>{text(page.wordCount) || "Not stored"}</dd></div>
-        <div><dt>Summary</dt><dd>{text(content.summary) || text(page.summary) || "Not stored for this crawl"}</dd></div>
-        <div><dt>Headings</dt><dd>{headings.map((heading) => text(heading.text)).filter((item) => item.length > 0).join(", ") || "None stored"}</dd></div>
-        <div><dt>Links</dt><dd>{links.length === 0 ? "None stored" : `${links.length} stored`}</dd></div>
-        <div><dt>Images</dt><dd>{images.length === 0 ? "None stored" : images.map((image) => text(image.alt) || "No alt text").join(", ")}</dd></div>
-        <div><dt>Found on the page</dt><dd>{facts.length === 0 ? "None stored" : facts.map((fact) => `${text(fact.kind)}: ${text(fact.value)}`).join("; ")}</dd></div>
-        <div><dt>Layout</dt><dd>{isRecord(page.layout) ? `Script-built content: ${text(page.layout.scriptDriven) || "not checked"}` : "Not stored for this crawl"}</dd></div>
-        <div><dt>Structured data</dt><dd>{Array.isArray(page.jsonLd) ? `${page.jsonLd.length} block${page.jsonLd.length === 1 ? "" : "s"}` : "Not stored"}</dd></div>
-        <div><dt>Findings</dt><dd>{findings.length === 0 ? "None" : findings.map((finding) => copy.get(text(finding.ruleId))?.title ?? text(finding.ruleId)).join(", ")}</dd></div>
-      </dl>
-    </div>
-  );
-}
-
-function text(value: unknown): string {
-  return typeof value === "string" || typeof value === "number" ? String(value) : "";
 }
 
 function PageBundles({ findings, pages, copy, scanReady, scanMessage, onReview, base, sourcePages }: {
@@ -889,18 +764,6 @@ function pagesOf(item: { findings: Finding[] }): number {
   return new Set(item.findings.map((finding) => finding.foldKey)).size;
 }
 
-function matches(page: FoldedPage, query: string, statusFilter: string, findings: Finding[]): boolean {
-  const haystack = `${page.title ?? ""} ${page.displayPath} ${page.path}`.toLowerCase();
-  if (query.trim().length > 0 && !haystack.includes(query.trim().toLowerCase())) return false;
-  const related = findings.some((finding) => finding.foldKey === page.foldKey || finding.paths.includes(page.path));
-  const attention = findings.some((finding) => finding.severity === "attention" && (finding.foldKey === page.foldKey || finding.paths.includes(page.path)));
-  const improvement = findings.some((finding) => finding.severity === "improvement" && (finding.foldKey === page.foldKey || finding.paths.includes(page.path)));
-  if (statusFilter === "attention") return attention;
-  if (statusFilter === "improvement") return improvement && !attention;
-  if (statusFilter === "good") return !related;
-  return true;
-}
-
 function progressText(run: Run): string {
   const cap = run.limits?.pageCap;
   if (typeof cap === "number" && cap > 0) return `${run.counts.pages} of ~${cap} pages checked`;
@@ -911,32 +774,12 @@ function exportHref(runId: string, kind: string): string {
   return `/api/crawls/export?runId=${encodeURIComponent(runId)}&kind=${kind}`;
 }
 
-function toFold(page: PageRow) {
-  return {
-    path: page.path,
-    requestedPath: page.requestedPath,
-    finalUrl: page.finalUrl,
-    foldKey: page.foldKey,
-    title: page.title,
-    status: page.status,
-    html: page.html,
-    fileKind: page.fileKind,
-    via: page.via,
-    canonical: page.canonical,
-    loadTimeMs: page.loadTimeMs ?? null,
-  };
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
 function isRun(value: unknown): value is Run {
   return isRecord(value) && typeof value.runId === "string" && typeof value.status === "string" && isRecord(value.counts) && isRecord(value.comparison);
-}
-
-function isPage(value: unknown): value is PageRow {
-  return isRecord(value) && typeof value.path === "string" && typeof value.foldKey === "string" && typeof value.finalUrl === "string" && typeof value.requestedPath === "string";
 }
 
 function isFinding(value: unknown): value is Finding {

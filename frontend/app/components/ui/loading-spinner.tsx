@@ -12,7 +12,7 @@ export function SpinMark({ size = 32 }: { size?: number }) {
 
 export function LoadingSpinner({ label, detail }: { label: string; detail?: string }) {
   return (
-    <div className="flex flex-col items-center gap-3 py-8 text-center" role="status" aria-live="polite">
+    <div className="loading-screen" role="status" aria-live="polite">
       <SpinMark />
       <p className="m-0 text-base font-semibold text-[var(--text)]">{label}</p>
       {detail ? <p className="m-0 max-w-md break-words text-sm text-[var(--muted)]">{detail}</p> : null}

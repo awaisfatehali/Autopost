@@ -1,4 +1,4 @@
-# Client SEO
+# AutoPost AI
 
 Private workspace for one client site. The website and the API are separate folders so each one can be deployed on its own.
 

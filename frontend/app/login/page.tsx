@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { APP_NAME } from "../config";
 import { api } from "../lib/api";
 import { useFeedback } from "../components/feedback";
+import { SiteFooter } from "../components/site-footer";
 import { ThemeToggle } from "../components/theme";
 import { Button } from "../components/ui/button";
 import { Field, TextField } from "../components/ui/fields";
@@ -96,6 +97,7 @@ export default function LoginPage() {
           </Field>
           <Button type="submit" loading={pending}>{pending ? "Signing in" : "Sign in"}</Button>
         </form>
+        <SiteFooter />
       </main>
     </div>
   );

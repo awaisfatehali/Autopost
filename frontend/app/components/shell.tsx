@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { APP_NAME } from "../config";
 import { useFeedback } from "./feedback";
 import { api } from "../lib/api";
+import { SiteFooter } from "./site-footer";
 import { ThemeToggle } from "./theme";
 import { Menu as AccountMenu } from "./ui/overlay";
 import { StatusChip } from "./ui/status";
@@ -139,7 +140,7 @@ export function Shell({ email, children }: { email: string; children: React.Reac
       <button type="button" className={open ? "ops-scrim is-open" : "ops-scrim"} aria-label="Close menu" tabIndex={open ? 0 : -1} onClick={() => setOpen(false)} />
       <aside id="workspace-nav" className={open ? "ops-side is-open" : "ops-side"} inert={narrow && !open ? true : undefined}>
         <div className="ops-brand">
-          <span className="ops-mark" aria-hidden="true">C</span>
+          <span className="ops-mark" aria-hidden="true">A</span>
           <div className="ops-brand-copy">
             <p className="ops-brand-name">{APP_NAME}</p>
             <p className="ops-brand-site">{site}</p>
@@ -186,6 +187,7 @@ export function Shell({ email, children }: { email: string; children: React.Reac
           </div>
         </header>
         <main id="content" className="ops-content">{children}</main>
+        <SiteFooter />
         <nav className="ops-bottom" aria-label="Primary">
           {primary.map((item) => {
             const Icon = item.icon;

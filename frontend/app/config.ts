@@ -1,1 +1,1 @@
-export const APP_NAME = "Client SEO";
+export const APP_NAME = "AutoPost AI";
