@@ -14,14 +14,7 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   agentRules: false,
   async headers() {
-    const headers = [...securityHeaders];
-    if (process.env.NODE_ENV === "production") {
-      headers.push({
-        key: "Content-Security-Policy",
-        value: "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
-      });
-    }
-    return [{ source: "/:path*", headers }];
+    return [{ source: "/:path*", headers: securityHeaders }];
   },
 };
 
