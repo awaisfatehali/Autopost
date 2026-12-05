@@ -146,10 +146,13 @@ function readSecret(value: string | undefined, names: string[]): string | null {
 }
 
 function readOrigin(value: string | undefined, names: string[]): string | null {
-  const origin = value?.trim() ?? "";
+  let origin = value?.trim() ?? "";
+  if ((origin.startsWith('"') && origin.endsWith('"')) || (origin.startsWith("'") && origin.endsWith("'"))) {
+    origin = origin.slice(1, -1).trim();
+  }
   try {
     const url = new URL(origin);
-    if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username.length > 0 || url.password.length > 0 || url.origin !== origin) {
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username.length > 0 || url.password.length > 0) {
       names.push("APP_ORIGIN");
       return null;
     }

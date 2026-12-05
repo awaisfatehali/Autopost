@@ -27,6 +27,17 @@ test("startup names invalid variables and hides values", () => {
   );
 });
 
+test("APP_ORIGIN keeps the site origin when a slash or quotes are pasted", () => {
+  const env = loadEnv({
+    NODE_ENV: "test",
+    MONGODB_URI: "mongodb://127.0.0.1:27017/client_seo",
+    SESSION_SECRET: "x".repeat(32),
+    BFF_SHARED_SECRET: "b".repeat(16),
+    APP_ORIGIN: '"https://client.example/"',
+  });
+  assert.equal(env.appOrigin, "https://client.example");
+});
+
 test("a valid environment loads", () => {
   const env = loadEnv({
     NODE_ENV: "test",
