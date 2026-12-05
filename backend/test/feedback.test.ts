@@ -38,6 +38,17 @@ test("every feedback code used in the source has a catalog entry", () => {
   assert.equal(catalog[sample].message.includes("Try again"), true);
 });
 
+test("a wrong sign-in says the email or password was not accepted", () => {
+  const body = shapeError(
+    { error: { code: "INVALID_LOGIN", message: "The email or password is wrong." } },
+    401,
+    "req-login",
+  );
+  assert.equal(body?.code, "sign_in_failed");
+  assert.equal(body?.message, "That email or password was not accepted.");
+  assert.equal(String(body?.message).includes("signed in to do that"), false);
+});
+
 test("profile field details stay a form error", () => {
   const body = shapeError(
     {

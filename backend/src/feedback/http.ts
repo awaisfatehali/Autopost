@@ -9,6 +9,8 @@ const TECHNICAL = /econn|mongo|stack|json|token|at \S+\.\w+:\d+/i;
 
 const CODE_BY_LEGACY: Record<string, FeedbackCode> = {
   VALIDATION: "validation",
+  INVALID_LOGIN: "sign_in_failed",
+  LOCKED: "sign_in_locked",
   UNAUTHENTICATED: "unauthenticated",
   FORBIDDEN: "forbidden",
   NOT_FOUND: "not_found",
@@ -109,7 +111,7 @@ function codeFromMessage(message: string): FeedbackCode | null {
   const text = message.toLowerCase();
   if (text.includes("session") && text.includes("end")) return "session_expired";
   if (text.includes("locked") || text.includes("too many sign-in")) return "sign_in_locked";
-  if (text.includes("sign-in") || text.includes("sign in") && text.includes("password")) return "sign_in_failed";
+  if (text.includes("email or password") || text.includes("sign-in") || (text.includes("sign in") && text.includes("password"))) return "sign_in_failed";
   if (text.includes("private key")) return "github_key";
   if (text.includes("installation")) return "github_installation";
   if (text.includes("permission")) return "github_permission";
