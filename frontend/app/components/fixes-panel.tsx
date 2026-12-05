@@ -30,14 +30,11 @@ export function FixesPanel() {
   const [preview, setPreview] = useState<Issue | null>(null);
   const [step, setStep] = useState<FixPhase>("draft");
   const [running, setRunning] = useState(false);
-  const [draftedFix, setDraftedFix] = useState<FixView | null>(null);
   const [scanReady, setScanReady] = useState(false);
   const [scanMessage, setScanMessage] = useState("Run and confirm the repo scan first.");
   const [scanBusy, setScanBusy] = useState("");
-  const [selected, setSelected] = useState<FixView | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [conflict, setConflict] = useState("");
   const [busyRule, setBusyRule] = useState("");
   const feedback = useFeedback();
 
@@ -78,16 +75,6 @@ export function FixesPanel() {
     load();
   }, []);
 
-  async function openDetail(fix: FixView) {
-    const result = await api("/api/fixes/refresh", "POST", { fixId: fix.fixId });
-    if (result.status === 200 && isRecord(result.data) && isFix(result.data.fix)) {
-      setSelected(result.data.fix);
-      return;
-    }
-    setSelected(fix);
-    setMessage(errorMessage(result.data, "The pull request state could not be refreshed."));
-  }
-
   async function act(path: string, fix: FixView) {
     if (path.endsWith("/close")) {
       const yes = await feedback.confirm({ title: "Close this pull request?", message: "The pull request will close and the fix branch will be removed.", next: "You can draft the fix again later.", confirmLabel: "Close pull request", cancelLabel: "Keep it open", destructive: true });
@@ -104,10 +91,8 @@ export function FixesPanel() {
         : { title: "Undo pull request opened", message: "An undo pull request is open.", next: "Merge it on GitHub or here to publish the previous text." };
     const progress = path.endsWith("/merge") ? "Merging the pull request." : path.endsWith("/undo") ? "Opening the undo pull request." : "Closing the pull request.";
     const result = await api(path, "POST", { fixId: fix.fixId }, { success, progress, silent: path.endsWith("/undo") });
-    const diff = isRecord(result.data) && typeof result.data.diff === "string" ? result.data.diff : "";
-    if (result.status === 409 && diff.length > 0) {
-      setConflict(diff);
-      feedback.warning({ title: "This can't be undone cleanly", message: "This fix can't be undone cleanly because the file changed after the merge.", next: "The original lines are shown below so you can change them by hand.", code: "fix_undo" });
+    if (result.status === 409) {
+      feedback.warning({ title: "This can't be undone cleanly", message: "This fix can't be undone cleanly because the page changed after the merge.", next: "Update the page on GitHub if you still need to undo it.", code: "fix_undo" });
       return;
     }
     if (!result.ok && path.endsWith("/undo")) {
@@ -117,7 +102,6 @@ export function FixesPanel() {
     if (!result.ok) {
       return;
     }
-    setConflict("");
     setMessage("");
     load();
   }
@@ -160,7 +144,6 @@ export function FixesPanel() {
       setRunning(false);
       return;
     }
-    setDraftedFix(drafted.data.fix);
     setStep("approved");
     const approved = await api("/api/fixes/approve", "POST", { fixId: drafted.data.fix.fixId, hash: drafted.data.fix.contentHash }, { silent: true });
     if (!approved.ok || !isRecord(approved.data) || !isFix(approved.data.fix)) {
@@ -238,7 +221,6 @@ export function FixesPanel() {
       </header>
       {error.length > 0 ? <ErrorState title="The fixes could not be loaded" onRetry={load}>{error}</ErrorState> : null}
       {message.length > 0 ? <p role="status">{message}</p> : null}
-      {conflict.length > 0 ? <pre className="notice is-warning">{conflict}</pre> : null}
       <section className="stack">
         <h2>From the latest crawl</h2>
         <p>One click accepts the fix, opens a pull request, and merges it. The site updates after it redeploys.</p>
@@ -281,7 +263,7 @@ export function FixesPanel() {
                     </div>
                     {existing !== null ? <StatusChip tone={toneOf(existing)}>{labelOf(existing)}</StatusChip> : <StatusChip tone={issue.severity === "attention" ? "attention" : "improve"}>Open</StatusChip>}
                     {complete ? <span className="saved-mark">Fix applied</span> : action.kind === "ship" ? (
-                      <Button size="sm" disabled={busyRule === issue.ruleId} onClick={() => { setDraftedFix(null); setStep("draft"); setPreview(issue); }}>{busyRule === issue.ruleId ? "Applying this fix" : action.label}</Button>
+                      <Button size="sm" disabled={busyRule === issue.ruleId} onClick={() => { setStep("draft"); setPreview(issue); }}>{busyRule === issue.ruleId ? "Applying this fix" : action.label}</Button>
                     ) : action.kind === "blocked" ? <span>{scanMessage}</span> : <span>{action.label}</span>}
                   </li>
                 );
@@ -315,7 +297,6 @@ export function FixesPanel() {
                       <td className="tight" data-label="Status"><StatusChip tone={toneOf(fix)}>{labelOf(fix)}</StatusChip></td>
                       <td data-label="Action">
                         <div className="row">
-                          <Button variant="secondary" onClick={() => void openDetail(fix)}>View changes</Button>
                           {fix.pullUrl !== null ? <a href={fix.pullUrl}>View pull request</a> : null}
                           {fix.state === "pr_open" ? <Button onClick={() => void act("/api/fixes/merge", fix)}>Merge</Button> : null}
                           {fix.state === "pr_open" ? <Button variant="destructive" onClick={() => void act("/api/fixes/close", fix)}>Close</Button> : null}
@@ -329,22 +310,6 @@ export function FixesPanel() {
               </tbody>
             </table>
           </div>
-          {selected !== null ? (
-            <div className="stack">
-              <p>{selected.mergeSha !== null ? `Merge commit ${selected.mergeSha}.` : "Changes in this pull request."} {selected.revertUrl !== null ? "An undo pull request is open." : ""}</p>
-              {selected.files.map((file) => (
-                <div key={file.path} className="diff" aria-label={`Stored changes in ${file.path}`}>
-                  <div className="diff-path">{file.path}</div>
-                  {file.lines.map((line, index) => (
-                    <div key={`${line.kind}-${index}`} className={`diff-line is-${line.kind}`}>
-                      <span className="diff-mark">{line.kind === "add" ? "+" : line.kind === "del" ? "−" : line.kind === "skip" ? "…" : " "}</span>
-                      <span>{line.text}</span>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          ) : null}
         </section>
       )}
       <Dialog open={preview !== null} title={preview?.title ?? "Apply this fix"} onClose={() => { if (!running) setPreview(null); }} dismissible={!running}>
@@ -352,17 +317,7 @@ export function FixesPanel() {
           <div className="stack">
             <p>{preview.how}</p>
             <Stepper phase={running ? step : "draft"} />
-            {draftedFix !== null ? draftedFix.files.map((file) => (
-              <div key={file.path} className="diff" aria-label={`Changes in ${file.path}`}>
-                <div className="diff-path">{file.path}</div>
-                {file.lines.map((line, index) => (
-                  <div key={`${line.kind}-${index}`} className={`diff-line is-${line.kind}`}>
-                    <span className="diff-mark">{line.kind === "add" ? "+" : line.kind === "del" ? "−" : line.kind === "skip" ? "…" : " "}</span>
-                    <span>{line.text}</span>
-                  </div>
-                ))}
-              </div>
-            )) : <p className="dash-note">Confirm to draft the change. The before and after lines appear here as soon as the draft is ready, then the same steps approve it, open the pull request, and merge it.</p>}
+            <p className="dash-note">Confirm to apply this fix. It is approved, opened as a pull request, and merged.</p>
             <div className="row">
               <Button variant="secondary" disabled={running} onClick={() => setPreview(null)}>Cancel</Button>
               <Button loading={running} disabled={running} onClick={() => void acceptAndOpen(preview.ruleId)}>{running ? "Applying this fix" : "Confirm"}</Button>
