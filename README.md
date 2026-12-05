@@ -66,6 +66,6 @@ Create two Vercel projects from this repo.
 1. Website. Set the Root Directory to `frontend`. Environment: `BACKEND_URL` (the API origin, no path) and `BFF_SHARED_SECRET` (at least 16 characters, same value as the API).
 2. API. Leave the Root Directory as the repository root. This uses the root `vercel.json`. Environment: everything in `backend/.env.example`, including `MONGODB_URI`, `SESSION_SECRET` (at least 32 characters), `BFF_SHARED_SECRET`, `CRON_SECRET` (at least 16 characters), and `APP_ORIGIN`. `APP_ORIGIN` is the website origin only, such as `https://your-site.vercel.app`, with no path and no trailing slash. Atlas must allow connections from anywhere, because Vercel does not use a fixed address.
 
-The API project runs one worker pass every 5 minutes. On the Hobby plan a schedule that often is rejected; use a daily schedule, or keep `npm run worker` from the `seo` folder running. A crawl or a draft still waits for that pass.
+The API project runs one worker pass once a day at 18:00 UTC (11:00 PM in Asia/Karachi). A crawl or a draft waits for that pass. For posts at a chosen time, keep `npm run worker` running from the `seo` folder.
 
 `GET /health` on the API does not require a session. Startup errors list variable names and never the values.

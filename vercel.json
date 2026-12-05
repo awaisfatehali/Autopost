@@ -10,6 +10,6 @@
     { "source": "/(.*)", "destination": "/api" }
   ],
   "crons": [
-    { "path": "/api/internal/worker", "schedule": "*/5 * * * *" }
+    { "path": "/api/internal/worker", "schedule": "0 18 * * *" }
   ]
 }
