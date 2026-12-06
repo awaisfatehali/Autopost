@@ -19,6 +19,7 @@ import { crawlLimitsOf, listRuns, publicRun, readRun, requestCancel, saveCrawlLi
 import { getFacts, getPageModel, getSiteRecord } from "./crawl/site-data";
 import { explainReport } from "./crawl/explain";
 import { blogList, blogQueue, blogTopics, contentEdit, contentPublish, pageList, pageQueue, pageSuggestions } from "./content/http";
+import { socialCallback, socialChoose, socialDeliver, socialDisconnect, socialDraft, socialGet, socialImage, socialStart } from "./social/http";
 import { errorMiddleware, normalizeErrors, requestContext } from "./feedback/http";
 import { fixesApprove, fixesClose, fixesDraft, fixesGet, fixesMerge, fixesOpen, fixesRefresh, fixesUndo, githubTest, scanConfirm, scanGet, scanPost } from "./fix/http";
 import { addressLine, clampLimits, pathOf, RULES, TOPIC_LABEL } from "../../seo/src/index";
@@ -663,6 +664,30 @@ export function createServer(env: AppEnv = loadEnv()): express.Express {
   });
   app.post("/api/pages/publish", guard(env, "write"), (req, res, next) => {
     void contentPublish(req, res, next);
+  });
+  app.get("/api/social", guard(env, "session"), (req, res, next) => {
+    void socialGet(req, res, next);
+  });
+  app.get("/api/social/facebook/start", guard(env, "session"), (req, res, next) => {
+    void socialStart(req, res, next);
+  });
+  app.get("/api/social/facebook/callback", guard(env, "session"), (req, res, next) => {
+    void socialCallback(req, res, next);
+  });
+  app.post("/api/social/account/choose", guard(env, "write"), (req, res, next) => {
+    void socialChoose(req, res, next);
+  });
+  app.post("/api/social/account/disconnect", guard(env, "write"), (req, res, next) => {
+    void socialDisconnect(req, res, next);
+  });
+  app.post("/api/social/posts", guard(env, "write"), (req, res, next) => {
+    void socialDraft(req, res, next);
+  });
+  app.post("/api/social/posts/publish", guard(env, "write"), (req, res, next) => {
+    void socialDeliver(req, res, next);
+  });
+  app.get("/api/social/media/:imageId", guard(env, "public"), (req, res, next) => {
+    void socialImage(req, res, next);
   });
   app.get("/api/jobs", guard(env, "session"), async (_req, res, next) => {
     try {

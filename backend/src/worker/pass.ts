@@ -7,9 +7,11 @@ import { pollOpenFixes } from "../fix/service";
 import { recoverStale, claimJob, finishJob } from "../jobs/claim";
 import { runJob } from "../jobs/run";
 import { loadEnv } from "../env";
+import { runSocialPass } from "../social/service";
 import { jobs } from "../store";
 
 let lastFixPoll = 0;
+let lastSocialPass = 0;
 
 async function contentJob(db: Db, draftId: unknown, autopost: boolean, now: Date): Promise<{ ok: true; progress: { percent: number; message: string } } | { ok: false; error: string }> {
   if (typeof draftId !== "string") {
@@ -32,6 +34,14 @@ async function contentJob(db: Db, draftId: unknown, autopost: boolean, now: Date
 
 export async function workerPass(db: Db, workerId: string, now: Date, staleMs = 120_000): Promise<string | null> {
   await enqueueDueBlog(db, now);
+  if (now.getTime() - lastSocialPass >= 5 * 60 * 1000) {
+    lastSocialPass = now.getTime();
+    try {
+      await runSocialPass(db, loadEnv(), now);
+    } catch {
+      // The next pass tries again. A slot is still attempted only once.
+    }
+  }
   await failStaleCrawls(db, now, staleMs);
   if (now.getTime() - lastFixPoll >= 5 * 60 * 1000) {
     lastFixPoll = now.getTime();

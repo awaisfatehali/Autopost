@@ -166,7 +166,7 @@ export function SettingsForm() {
           <input type="checkbox" checked={settings.autopost.social.enabled} onChange={(event) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, social: { ...settings.autopost.social, enabled: event.target.checked } } }); }} />
           <span>Social autopost</span>
         </label>
-        <p className="quiet">These times are saved. No social post is generated yet.</p>
+        <p className="quiet">When this is on, a short post is researched and published at each time. Turn it off and the next posts stop. <a href="/social">Connect the Page</a> first.</p>
         <label>
           Posts a day
           <select value={String(settings.autopost.social.postsPerDay)} onChange={(event) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, social: resizeSocial(settings.autopost.social, Number(event.target.value)) } }); }}>

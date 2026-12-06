@@ -64,6 +64,14 @@ export const API_ACCESS: Record<string, Access> = {
   "POST /api/pages/drafts": "write",
   "PUT /api/pages/drafts": "write",
   "POST /api/pages/publish": "write",
+  "GET /api/social": "session",
+  "GET /api/social/facebook/start": "session",
+  "GET /api/social/facebook/callback": "session",
+  "POST /api/social/account/choose": "write",
+  "POST /api/social/account/disconnect": "write",
+  "POST /api/social/posts": "write",
+  "POST /api/social/posts/publish": "write",
+  "GET /api/social/media/:imageId": "public",
 };
 
 export function canMutate(role: Role): boolean {

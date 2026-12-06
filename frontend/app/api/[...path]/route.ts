@@ -66,7 +66,8 @@ async function proxy(request: Request, context: RouteContext): Promise<Response>
   const slowRefresh = joined === "fixes/refresh";
   const slowList = joined === "fixes";
   const slowPublish = joined === "blog/publish" || joined === "pages/publish";
-  const slowModel = joined === "blog/topics" || joined === "settings/test-ai" || slowFix || slowRefresh || slowScan || slowList || slowPublish;
+  const slowSocial = joined === "social/posts" || joined === "social/posts/publish";
+  const slowModel = joined === "blog/topics" || joined === "settings/test-ai" || slowFix || slowRefresh || slowScan || slowList || slowPublish || slowSocial;
   let upstream: Response;
   try {
     upstream = await fetch(target, {
@@ -75,7 +76,7 @@ async function proxy(request: Request, context: RouteContext): Promise<Response>
       body: hasBody ? await request.arrayBuffer() : undefined,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(slowModel ? 40_000 : 8_000),
+      signal: AbortSignal.timeout(slowSocial ? 55_000 : slowModel ? 40_000 : 8_000),
     });
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");

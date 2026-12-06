@@ -3,6 +3,7 @@ import { Resolver, type SrvRecord } from "node:dns";
 import { MongoClient, type Db } from "mongodb";
 
 import { ensureCrawlIndexes } from "./crawl/persist";
+import { ensureSocialIndexes } from "./social/service";
 import { loadEnv } from "./env";
 
 let client: MongoClient | null = null;
@@ -101,6 +102,7 @@ export async function ensureIndexes(db: Db): Promise<void> {
   await db.collection("content_drafts").createIndex({ draftId: 1 }, { unique: true });
   await db.collection("content_drafts").createIndex({ targetId: 1, kind: 1, updatedAt: -1 });
   await ensureCrawlIndexes(db);
+  await ensureSocialIndexes(db);
 }
 
 export function mongodbSrvToStandard(uri: string, records: SrvRecord[], txt: string): string {

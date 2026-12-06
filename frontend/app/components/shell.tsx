@@ -21,7 +21,7 @@ const items = [
   { href: "/fixes", label: "Fixes", icon: Wrench, group: "Work", primary: true },
   { href: "/blog", label: "Blog", icon: PenLine, group: "Work" },
   { href: "/new-pages", label: "New pages", icon: FilePlus2, group: "Work" },
-  { href: "/social", label: "Social", icon: Share2, group: "Work", soon: true },
+  { href: "/social", label: "Social", icon: Share2, group: "Work" },
   { href: "/profile", label: "Client profile", icon: Building2, group: "Account" },
   { href: "/settings", label: "Settings", icon: Settings, group: "Account" },
 ] as const;

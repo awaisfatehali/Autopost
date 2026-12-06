@@ -29,6 +29,9 @@ export type AppEnv = {
   allowLoopback: boolean;
   githubAppId: string | null;
   githubPrivateKey: string | null;
+  facebookAppId: string | null;
+  facebookAppSecret: string | null;
+  imageModel: string | null;
 };
 
 const TASKS: readonly TaskName[] = ["fast", "writer", "research"];
@@ -58,6 +61,9 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): AppEnv {
   const pageSpeedDailyCap = readOptionalInt(env.PAGESPEED_DAILY_CAP, "PAGESPEED_DAILY_CAP", 0, 100_000, names) ?? 20;
   const githubAppId = readOptionalText(env.GITHUB_APP_ID, "GITHUB_APP_ID", names);
   const githubPrivateKey = readPrivateKey(env.GITHUB_APP_PRIVATE_KEY, names);
+  const facebookAppId = readOptionalText(env.FACEBOOK_APP_ID, "FACEBOOK_APP_ID", names);
+  const facebookAppSecret = readOptionalText(env.FACEBOOK_APP_SECRET, "FACEBOOK_APP_SECRET", names);
+  const imageModel = readOptionalText(env.OPENAI_IMAGE_MODEL, "OPENAI_IMAGE_MODEL", names);
   if (names.length > 0 || mongoUri === null || sessionSecret === null || bffSecret === null || appOrigin === null || host === null || port === null) {
     throw new ConfigError(names);
   }
@@ -80,6 +86,9 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): AppEnv {
     allowLoopback: nodeEnv !== "production" && env.CRAWL_ALLOW_LOOPBACK === "true",
     githubAppId,
     githubPrivateKey,
+    facebookAppId,
+    facebookAppSecret,
+    imageModel,
   };
 }
 
