@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 
 import { Check } from "lucide-react";
 
 import { api, errorMessage } from "../lib/api";
+import { SocialConnect } from "./social-connect";
 import { LoadingSpinner } from "./ui/loading-spinner";
 import { Button } from "./ui/button";
 import { StatusChip } from "./ui/status";
@@ -189,6 +190,10 @@ export function ProfileForm() {
       </section>
       <section id="social" className="dash-card">
         <h2>Contact</h2>
+        <Suspense fallback={<p className="quiet">Loading connections…</p>}>
+          <SocialConnect />
+        </Suspense>
+        <h3>Public links</h3>
         {profile.socialHandles.map((item, index) => (
           <div className="grid-2" key={index}>
             <label>

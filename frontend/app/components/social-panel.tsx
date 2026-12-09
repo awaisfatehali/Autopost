@@ -1,11 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { api, errorMessage } from "../lib/api";
-import { useFeedback } from "./feedback";
 import { Button } from "./ui/button";
 
 type Network = "facebook" | "instagram";
@@ -18,8 +17,6 @@ type Account = {
   igUsername: string | null;
   status: "connected" | "needs_reconnect";
 };
-
-type Choice = { pageId: string; pageName: string; igUsername: string | null };
 
 type Post = {
   postId: string;
@@ -34,12 +31,15 @@ type Post = {
   createdAt: string;
 };
 
-type Home = { account: Account | null; choices: Choice[]; posts: Post[]; publicHost: boolean; timezone: string };
+type Home = { account: Account | null; posts: Post[]; publicHost: boolean; timezone: string };
+
+type SocialTimes = { enabled: boolean; postsPerDay: number; times: string[] };
+
+const SOCIAL_TIMES = ["09:00", "12:00", "15:00", "18:00"];
+const HOURS = Array.from({ length: 12 }, (_, index) => String(index + 1));
+const MINUTES = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, "0"));
 
 export function SocialPanel() {
-  const feedback = useFeedback();
-  const router = useRouter();
-  const params = useSearchParams();
   const [home, setHome] = useState<Home | null>(null);
   const [message, setMessage] = useState("");
   const [topic, setTopic] = useState("");
@@ -47,8 +47,11 @@ export function SocialPanel() {
   const [instagram, setInstagram] = useState(true);
   const [when, setWhen] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [tick, setTick] = useState(0);
-  const notice = params.get("connected") === "1" ? "The Page is connected." : params.get("error") === "denied" ? "The Facebook connection was cancelled." : params.get("error") === "connect" ? "The Page could not be connected. Try again." : "";
+  const [settingsBody, setSettingsBody] = useState<Record<string, unknown> | null>(null);
+  const [schedule, setSchedule] = useState<SocialTimes | null>(null);
+  const [scheduleSaved, setScheduleSaved] = useState(true);
 
   useEffect(() => {
     let stop = false;
@@ -72,63 +75,61 @@ export function SocialPanel() {
     };
   }, [tick]);
 
+  useEffect(() => {
+    void api("/api/settings", "GET", undefined, { silent: true }).then((result) => {
+      const next = readSettings(result.data);
+      if (!result.ok || next === null) return;
+      setSettingsBody(next.body);
+      setSchedule(next.social);
+      setScheduleSaved(true);
+    });
+  }, []);
+
   const account = home?.account ?? null;
   const connected = account?.status === "connected";
+  const instagramReady = account !== null && account.igUserId !== null;
   const authorization = home?.posts.find((post) => post.failure?.includes("Page Publishing Authorization"));
   const preview = home?.posts.find((post) => post.status === "ready" && post.source === "custom") ?? null;
 
-  function connect() {
-    setBusy(true);
-    void api("/api/social/facebook/start", "GET", undefined, { silent: true }).then((result) => {
-      setBusy(false);
-      const url = readUrl(result.data);
-      if (!result.ok || url === null) {
-        setMessage(errorMessage(result.data, "The Page could not be connected."));
+  function updateSchedule(next: SocialTimes) {
+    setSchedule(next);
+    setScheduleSaved(false);
+  }
+
+  function saveSchedule() {
+    if (settingsBody === null || schedule === null) return;
+    if (new Set(schedule.times).size !== schedule.times.length) {
+      setMessage("Use a different minute for each social post.");
+      return;
+    }
+    const autopost = isRecord(settingsBody.autopost) ? settingsBody.autopost : {};
+    const body = { ...settingsBody, autopost: { ...autopost, social: schedule } };
+    setSaving(true);
+    void api("/api/settings", "PUT", body, { success: { title: "Schedule saved", message: "Social posts will follow these times.", next: "Turn Social autopost off to stop the next posts." } }).then((result) => {
+      setSaving(false);
+      if (!result.ok) {
+        setMessage(errorMessage(result.data, "The schedule could not be saved."));
         return;
       }
-      window.location.assign(url);
-    });
-  }
-
-  function choose(pageId: string) {
-    setBusy(true);
-    void api("/api/social/account/choose", "POST", { pageId }, { success: { title: "Page connected", message: "Posts can go to this Page.", next: "Research a post, or turn on Social autopost in Settings." } }).then((result) => {
-      setBusy(false);
-      if (result.ok) {
-        router.replace("/social");
-        setTick((value) => value + 1);
+      const next = readSettings(result.data);
+      if (next !== null) {
+        setSettingsBody(next.body);
+        setSchedule(next.social);
       }
-    });
-  }
-
-  function disconnect() {
-    void feedback.confirm({
-      title: "Disconnect this Page?",
-      message: "Scheduled posts that have not been published will stop.",
-      next: "You can connect a Page again later.",
-      confirmLabel: "Disconnect",
-      cancelLabel: "Keep connected",
-      destructive: true,
-    }).then((yes) => {
-      if (!yes) return;
-      void api("/api/social/account/disconnect", "POST", {}, { success: { title: "Page disconnected", message: "The Page is disconnected.", next: "Connect it again when you want to post." } }).then((result) => {
-        if (result.ok) {
-          router.replace("/social");
-          setTick((value) => value + 1);
-        }
-      });
+      setScheduleSaved(true);
+      setMessage("");
     });
   }
 
   function research() {
-    const networks = [facebook ? "facebook" : "", instagram ? "instagram" : ""].filter((item) => item.length > 0);
+    const networks = [facebook ? "facebook" : "", instagram && instagramReady ? "instagram" : ""].filter((item) => item.length > 0);
     if (networks.length === 0) {
       setMessage("Choose Facebook, Instagram, or both.");
       return;
     }
     setBusy(true);
     setMessage("");
-    void api("/api/social/posts", "POST", { topic, networks }, { timeoutMs: 55_000, progress: "Researching the post.", success: { title: "Post is ready", message: "Review the caption and image.", next: "Post it now or choose a time." }     }).then((result) => {
+    void api("/api/social/posts", "POST", { topic, networks }, { timeoutMs: 110_000, progress: "Researching the post.", success: { title: "Post is ready", message: "Review the caption and image.", next: "Post it now or choose a time." } }).then((result) => {
       setBusy(false);
       if (!result.ok) setMessage(errorMessage(result.data, "The post could not be researched."));
       else setTick((value) => value + 1);
@@ -143,7 +144,7 @@ export function SocialPanel() {
     }
     setBusy(true);
     void api("/api/social/posts/publish", "POST", mode === "now" ? { postId: preview.postId, when: "now" } : { postId: preview.postId, when: "later", at: when }, {
-      timeoutMs: 55_000,
+      timeoutMs: 110_000,
       progress: mode === "now" ? "Publishing the post." : "Scheduling the post.",
       success: mode === "now"
         ? { title: "Post sent", message: "The post was sent to the connected accounts.", next: "The history shows posted or failed." }
@@ -159,34 +160,45 @@ export function SocialPanel() {
       <section className="dash-card">
         <h1>Social</h1>
         <p className="quiet">Research comes first. Each post is a short caption and a matching image for Facebook and Instagram.</p>
-        {notice.length > 0 ? <p>{notice}</p> : null}
         {message.length > 0 ? <p>{message}</p> : null}
-        {account?.status === "needs_reconnect" ? <p>The Facebook connection expired. Connect the Page again. Scheduled posts stay paused until then.</p> : null}
+        {home !== null && !connected ? <p>{account?.status === "needs_reconnect" ? "The Facebook connection expired. " : null}Please connect socials from the <Link href="/profile#social">Profile</Link>.</p> : null}
         {authorization ? <p>{authorization.failure}</p> : null}
         {home?.publicHost === false ? <p className="quiet">Meta can fetch the image when this workspace has a public https address.</p> : null}
-        {account === null ? <Button type="button" onClick={connect} loading={busy}>Connect Facebook Page</Button> : (
-          <div className="stack">
-            <p>{account.pageName}{account.igUsername ? ` · Instagram @${account.igUsername}` : " · Instagram is not linked to this Page"}</p>
-            <div className="row">
-              {account.status === "needs_reconnect" ? <Button type="button" onClick={connect} loading={busy}>Connect again</Button> : null}
-              <Button type="button" variant="secondary" onClick={disconnect}>Disconnect</Button>
-            </div>
-          </div>
-        )}
-        {(home?.choices.length ?? 0) > 0 ? (
-          <div className="stack">
-            <p>Choose the Page that should publish.</p>
-            {home?.choices.map((choice) => (
-              <Button key={choice.pageId} type="button" variant="secondary" onClick={() => choose(choice.pageId)} loading={busy}>
-                {choice.pageName}{choice.igUsername ? ` · @${choice.igUsername}` : ""}
-              </Button>
-            ))}
-          </div>
-        ) : null}
       </section>
-      {connected ? (
-        <section className="dash-card">
-          <h2>Custom post</h2>
+      <section className="dash-card">
+        <h2>Scheduler</h2>
+        <p className="quiet">When this is on, a short post is researched and published at each time. Turn it off and the next posts stop. Times use {home?.timezone || "the Settings time zone"}.</p>
+        {schedule === null ? <p className="quiet">Loading the schedule…</p> : (
+          <>
+            <label className="label-row">
+              <input type="checkbox" checked={schedule.enabled} onChange={(event) => updateSchedule({ ...schedule, enabled: event.target.checked })} />
+              <span>Social autopost</span>
+            </label>
+            <label>
+              Posts a day
+              <select value={String(schedule.postsPerDay)} onChange={(event) => updateSchedule(resizeSocial(schedule, Number(event.target.value)))}>
+                {[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count}</option>)}
+              </select>
+            </label>
+            <div className="grid-2">
+              {schedule.times.map((time, index) => (
+                <TimeSelect key={index} label={`Post ${index + 1} time`} value={time} onChange={(value) => {
+                  const times = schedule.times.map((item, itemIndex) => itemIndex === index ? value : item);
+                  updateSchedule({ ...schedule, times });
+                }} />
+              ))}
+            </div>
+            {scheduleSaved ? null : (
+              <div className="save-bar">
+                <span>Unsaved changes</span>
+                <Button type="button" onClick={saveSchedule} loading={saving}>Save schedule</Button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+      <section className="dash-card">
+        <h2>Custom post</h2>
           <label>
             Topic
             <input value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Leave blank to research from the client profile" />
@@ -196,7 +208,7 @@ export function SocialPanel() {
             <span>Facebook</span>
           </label>
           <label className="label-row">
-            <input type="checkbox" checked={instagram} onChange={(event) => setInstagram(event.target.checked)} disabled={account?.igUserId === null} />
+            <input type="checkbox" checked={instagram && instagramReady} onChange={(event) => setInstagram(event.target.checked)} disabled={!instagramReady} />
             <span>Instagram</span>
           </label>
           <Button type="button" onClick={research} loading={busy}>Research a post</Button>
@@ -213,7 +225,6 @@ export function SocialPanel() {
             </div>
           ) : null}
         </section>
-      ) : null}
       <section className="dash-card">
         <h2>History</h2>
         {home === null ? <p className="quiet">Loading posts…</p> : null}
@@ -247,7 +258,6 @@ function readHome(data: unknown): Home | null {
   const posts: unknown[] = data.posts;
   return {
     account: readAccount(row.account),
-    choices: Array.isArray(row.choices) ? row.choices.flatMap(readChoice) : [],
     posts: posts.flatMap((item) => {
       const post = readPost(item);
       return post === null ? [] : [post];
@@ -262,13 +272,6 @@ function readAccount(value: unknown): Account | null {
   const row = value as Record<string, unknown>;
   if (typeof row.pageId !== "string" || typeof row.pageName !== "string" || (row.status !== "connected" && row.status !== "needs_reconnect")) return null;
   return { pageId: row.pageId, pageName: row.pageName, igUserId: typeof row.igUserId === "string" ? row.igUserId : null, igUsername: typeof row.igUsername === "string" ? row.igUsername : null, status: row.status };
-}
-
-function readChoice(value: unknown): Choice[] {
-  if (typeof value !== "object" || value === null) return [];
-  const row = value as Record<string, unknown>;
-  if (typeof row.pageId !== "string" || typeof row.pageName !== "string") return [];
-  return [{ pageId: row.pageId, pageName: row.pageName, igUsername: typeof row.igUsername === "string" ? row.igUsername : null }];
 }
 
 function readPost(value: unknown): Post | null {
@@ -291,7 +294,65 @@ function readPost(value: unknown): Post | null {
   };
 }
 
-function readUrl(data: unknown): string | null {
-  if (typeof data !== "object" || data === null || !("url" in data) || typeof data.url !== "string") return null;
-  return data.url.startsWith("https://www.facebook.com/") ? data.url : null;
+function readSettings(data: unknown): { body: Record<string, unknown>; social: SocialTimes } | null {
+  if (!isRecord(data) || !isRecord(data.settings) || !isRecord(data.settings.autopost)) return null;
+  const social = isRecord(data.settings.autopost.social) ? data.settings.autopost.social : null;
+  if (social === null || typeof social.enabled !== "boolean" || typeof social.postsPerDay !== "number" || !Array.isArray(social.times)) return null;
+  const times = social.times.filter((item): item is string => typeof item === "string");
+  return { body: data.settings, social: { enabled: social.enabled, postsPerDay: social.postsPerDay, times } };
+}
+
+function resizeSocial(social: SocialTimes, count: number): SocialTimes {
+  const postsPerDay = Math.min(4, Math.max(1, count));
+  const times = social.times.slice(0, postsPerDay);
+  for (let index = times.length; index < postsPerDay; index += 1) {
+    const candidate = SOCIAL_TIMES[index] ?? "12:00";
+    times.push(times.includes(candidate) ? `${String(9 + index).padStart(2, "0")}:00` : candidate);
+  }
+  return { ...social, postsPerDay, times };
+}
+
+function TimeSelect({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const clock = clockParts(value);
+  function update(next: Partial<ClockParts>) {
+    onChange(toClock({ ...clock, ...next }));
+  }
+  return (
+    <div className="field">
+      <span className="label-row">{label}</span>
+      <div className="time-pick">
+        <select aria-label={`${label} hour`} value={clock.hour} onChange={(event) => update({ hour: event.target.value })}>
+          {HOURS.map((hour) => <option key={hour} value={hour}>{hour}</option>)}
+        </select>
+        <select aria-label={`${label} minute`} value={clock.minute} onChange={(event) => update({ minute: event.target.value })}>
+          {MINUTES.map((minute) => <option key={minute} value={minute}>{minute}</option>)}
+        </select>
+        <select aria-label={`${label} AM or PM`} value={clock.period} onChange={(event) => update({ period: event.target.value === "PM" ? "PM" : "AM" })}>
+          <option value="AM">AM</option>
+          <option value="PM">PM</option>
+        </select>
+      </div>
+    </div>
+  );
+}
+
+type ClockParts = { hour: string; minute: string; period: "AM" | "PM" };
+
+function clockParts(value: string): ClockParts {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  const hourText = match?.[1];
+  const minute = match?.[2];
+  if (hourText === undefined || minute === undefined) return { hour: "12", minute: "00", period: "PM" };
+  const hour24 = Number(hourText);
+  return { hour: String(hour24 % 12 === 0 ? 12 : hour24 % 12), minute, period: hour24 >= 12 ? "PM" : "AM" };
+}
+
+function toClock(clock: ClockParts): string {
+  const hour12 = Number(clock.hour) % 12;
+  const hour24 = clock.period === "PM" ? hour12 + 12 : hour12;
+  return `${String(hour24).padStart(2, "0")}:${clock.minute}`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
 }

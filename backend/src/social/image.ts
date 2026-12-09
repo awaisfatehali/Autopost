@@ -1,9 +1,12 @@
-import sharp from "sharp";
-
 const MAX_BYTES = 7_000_000;
+
+async function loadSharp(): Promise<typeof import("sharp")> {
+  return import("sharp");
+}
 
 export async function toFeedJpeg(input: Buffer): Promise<{ ok: true; jpeg: Buffer } | { ok: false; message: string }> {
   try {
+    const { default: sharp } = await loadSharp();
     const image = sharp(input, { failOn: "none", limitInputPixels: 40_000_000 }).rotate();
     const meta = await image.metadata();
     const square = meta.width !== undefined && meta.height !== undefined && Math.abs(meta.width - meta.height) / Math.max(meta.width, meta.height) < 0.08;
@@ -40,7 +43,7 @@ async function requestImage(fetchImpl: typeof fetch, input: { apiKey: string; ba
       method: "POST",
       headers: { authorization: `Bearer ${input.apiKey}`, "content-type": "application/json" },
       body: JSON.stringify({ model: input.model, prompt: input.prompt, size, n: 1 }),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(28_000),
     });
   } catch {
     return { ok: false, message: "The image could not be generated." };

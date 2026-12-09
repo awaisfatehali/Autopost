@@ -139,31 +139,31 @@ export async function startConnect(db: Db, env: AppEnv, adminId: string, now: Da
 
 export async function finishConnect(db: Db, env: AppEnv, adminId: string, query: { code?: string; state?: string; error?: string }, now: Date): Promise<string> {
   if (query.error === "access_denied") {
-    return "/social?error=denied";
+    return "/profile?error=denied#social";
   }
   const state = query.state ?? "";
   const code = query.code ?? "";
   const row = state.length > 0 ? await pending(db).findOne({ state }) : null;
   if (row === null || row.adminId !== adminId || row.expiresAt.getTime() < now.getTime() || env.facebookAppId === null || env.facebookAppSecret === null || code.length === 0) {
-    return "/social?error=connect";
+    return "/profile?error=connect#social";
   }
   const exchanged = await exchangePages({ appId: env.facebookAppId, appSecret: env.facebookAppSecret, redirectUri: redirectUri(env.appOrigin), code });
   if (!exchanged.ok) {
     await pending(db).deleteOne({ state });
-    return "/social?error=connect";
+    return "/profile?error=connect#social";
   }
   if (exchanged.pages.length === 1) {
     const only = exchanged.pages[0];
     if (only === undefined) {
-      return "/social?error=connect";
+      return "/profile?error=connect#social";
     }
     await saveAccount(db, env, row.targetId, only, now);
     await pending(db).deleteOne({ state });
     await insertAudit(db, { action: "social_connected", actor: adminId, targetId: row.targetId, at: now, details: { pageId: only.pageId } });
-    return "/social?connected=1";
+    return "/profile?connected=1#social";
   }
   await pending(db).updateOne({ state }, { $set: { pages: exchanged.pages.map((page) => ({ pageId: page.pageId, pageName: page.pageName, igUserId: page.igUserId, igUsername: page.igUsername, tokenSeal: seal(env.sessionSecret, page.pageToken) })), expiresAt: new Date(now.getTime() + 10 * 60 * 1000) } });
-  return "/social?choose=1";
+  return "/profile?choose=1#social";
 }
 
 export async function choosePage(db: Db, env: AppEnv, adminId: string, pageId: string, now: Date): Promise<{ ok: true } | { ok: false; message: string }> {
@@ -258,7 +258,13 @@ export async function readSocialImage(db: Db, imageId: string): Promise<Buffer |
     return null;
   }
   const raw = row.bytes;
-  return Buffer.isBuffer(raw) ? raw : Buffer.from(raw.buffer);
+  if (Buffer.isBuffer(raw)) {
+    return raw;
+  }
+  if (raw instanceof Binary) {
+    return Buffer.from(raw.buffer);
+  }
+  return null;
 }
 
 async function publishScheduled(db: Db, env: AppEnv, now: Date): Promise<void> {
@@ -397,8 +403,8 @@ async function compose(db: Db, env: AppEnv, profile: ClientProfile, topic: strin
   const researchTask = resolveTask(env, settings, "research");
   const researched = await researchBrief({
     topic,
-    sourceUrls: [...profile.competitorUrls, ...profile.sourceUrls],
-    provider: openAiResearch({ model: researchTask.model, apiKey: env.aiApiKey ?? "", baseUrl: env.aiBaseUrl, timeoutMs: researchTask.timeoutMs }),
+    sourceUrls: [...profile.competitorUrls, ...profile.sourceUrls].slice(0, 2),
+    provider: openAiResearch({ model: researchTask.model, apiKey: env.aiApiKey ?? "", baseUrl: env.aiBaseUrl, timeoutMs: Math.min(researchTask.timeoutMs, 30_000) }),
     fetchPage: publicFetcher(env),
     budget: starting,
     now,
@@ -424,7 +430,7 @@ async function compose(db: Db, env: AppEnv, profile: ClientProfile, topic: strin
     allowPaid: writer.allowPaid,
     apiKey: env.aiApiKey,
     baseUrl: env.aiBaseUrl,
-    timeoutMs: Math.max(writer.timeoutMs, 60_000),
+    timeoutMs: Math.min(writer.timeoutMs, 25_000),
     maxTokens: Math.max(writer.maxTokens, 400),
     budget,
     accept: (value) => typeof value.caption === "string" && captionOk(value.caption, corpus),

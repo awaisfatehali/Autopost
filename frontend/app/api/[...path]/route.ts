@@ -5,7 +5,7 @@ import { cookieOptions, SESSION_COOKIE } from "../../../src/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
@@ -76,7 +76,7 @@ async function proxy(request: Request, context: RouteContext): Promise<Response>
       body: hasBody ? await request.arrayBuffer() : undefined,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(slowSocial ? 55_000 : slowModel ? 40_000 : 8_000),
+      signal: AbortSignal.timeout(slowSocial ? 110_000 : joined === "fixes/draft" ? 55_000 : slowModel ? 40_000 : 8_000),
     });
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");

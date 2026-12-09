@@ -81,6 +81,7 @@ a { color: var(--blueprint); }
 
 .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.brand-mark { flex: 0 0 auto; display: block; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
 .sheet {

@@ -3,7 +3,8 @@
   "installCommand": "npm install",
   "functions": {
     "api/index.js": {
-      "maxDuration": 300
+      "maxDuration": 300,
+      "includeFiles": "{node_modules/sharp/**,node_modules/@img/**}"
     }
   },
   "rewrites": [
