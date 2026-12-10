@@ -1,6 +1,6 @@
 export const GRAPH_VERSION = "v23.0";
 
-const SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish", "business_management"];
+const SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "business_management"];
 
 export type PageChoice = {
   pageId: string;
