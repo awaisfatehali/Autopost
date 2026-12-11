@@ -19,7 +19,7 @@ import { dueSlotKeys, sameLocalDate, zonedInstant } from "./clock";
 import { openSeal, seal } from "./crypto";
 import { downloadImage, generateJpeg, toFeedJpeg } from "./image";
 import { outcomeMessage } from "./messages";
-import { exchangePages, loginUrl, publishFacebook, publishInstagram, redirectUri, type PageChoice } from "./meta";
+import { exchangePages, FACEBOOK_SCOPES, INSTAGRAM_SCOPES, loginUrl, publishFacebook, publishInstagram, redirectUri, type PageChoice } from "./meta";
 
 export type SocialNetwork = "facebook" | "instagram";
 export type SocialStatus = "ready" | "scheduled" | "publishing" | "posted" | "failed";
@@ -32,7 +32,9 @@ type AccountDoc = {
   igUserId: string | null;
   igUsername: string | null;
   tokenSeal: string;
-  status: "connected" | "needs_reconnect";
+  igTokenSeal: string | null;
+  status: "connected" | "needs_reconnect" | "off";
+  igStatus: "connected" | "needs_reconnect" | null;
   updatedAt: string;
 };
 
@@ -42,6 +44,7 @@ type PendingDoc = {
   state: string;
   targetId: string;
   adminId: string;
+  network: "facebook" | "instagram";
   expiresAt: Date;
   pages: PendingPage[];
 };
@@ -103,7 +106,7 @@ export function hostIsPublic(origin: string): boolean {
 }
 
 export async function socialHome(db: Db): Promise<{
-  account: { pageId: string; pageName: string; igUserId: string | null; igUsername: string | null; status: AccountDoc["status"] } | null;
+  account: { pageId: string; pageName: string; igUserId: string | null; igUsername: string | null; status: AccountDoc["status"]; igStatus: AccountDoc["igStatus"] } | null;
   choices: { pageId: string; pageName: string; igUsername: string | null }[];
   posts: PublicPost[];
   timezone: string;
@@ -113,28 +116,30 @@ export async function socialHome(db: Db): Promise<{
   if (profile === null) {
     return { account: null, choices: [], posts: [], timezone: zone.timezone };
   }
-  const account = await accounts(db).findOne({ targetId: profile.targetId }, { projection: { _id: 0, tokenSeal: 0 } });
+  const account = await accounts(db).findOne({ targetId: profile.targetId }, { projection: { _id: 0, tokenSeal: 0, igTokenSeal: 0 } });
   const open = await pending(db).find({ targetId: profile.targetId, expiresAt: { $gt: new Date() } }).sort({ expiresAt: -1 }).limit(1).next();
   const rows = await posts(db).find({ targetId: profile.targetId }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(30).toArray();
   return {
-    account: account === null ? null : { pageId: account.pageId, pageName: account.pageName, igUserId: account.igUserId, igUsername: account.igUsername, status: account.status },
+    account: account === null ? null : { pageId: account.pageId, pageName: account.pageName, igUserId: account.igStatus === "connected" || account.igStatus === "needs_reconnect" ? account.igUserId : null, igUsername: account.igUsername, status: account.status === "needs_reconnect" ? "needs_reconnect" : account.status === "connected" ? "connected" : "off", igStatus: account.igStatus === "connected" || account.igStatus === "needs_reconnect" ? account.igStatus : null },
     choices: (open?.pages ?? []).map((page) => ({ pageId: page.pageId, pageName: page.pageName, igUsername: page.igUsername })),
     posts: rows.map(publicPost),
     timezone: zone.timezone,
   };
 }
 
-export async function startConnect(db: Db, env: AppEnv, adminId: string, now: Date): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
+export async function startConnect(db: Db, env: AppEnv, adminId: string, network: "facebook" | "instagram", now: Date): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
   const profile = await readProfile(db);
   if (profile === null) {
     return { ok: false, message: "Save the client profile first." };
   }
-  if (env.facebookAppId === null || env.facebookAppSecret === null) {
-    return { ok: false, message: "Add the Facebook app id and secret before connecting a Page." };
+  const app = appCredentials(env, network);
+  if (app === null) {
+    return { ok: false, message: network === "instagram" ? "The Instagram app is not set up on the server yet." : "The Facebook app is not set up on the server yet." };
   }
   const state = randomBytes(24).toString("hex");
-  await pending(db).insertOne({ state, targetId: profile.targetId, adminId, expiresAt: new Date(now.getTime() + 10 * 60 * 1000), pages: [] });
-  return { ok: true, url: loginUrl(env.facebookAppId, redirectUri(env.appOrigin), state) };
+  await pending(db).insertOne({ state, targetId: profile.targetId, adminId, network, expiresAt: new Date(now.getTime() + 10 * 60 * 1000), pages: [] });
+  const scopes = network === "instagram" ? INSTAGRAM_SCOPES : FACEBOOK_SCOPES;
+  return { ok: true, url: loginUrl(app.id, redirectUri(env.appOrigin, network), state, scopes) };
 }
 
 export async function finishConnect(db: Db, env: AppEnv, adminId: string, query: { code?: string; state?: string; error?: string }, now: Date): Promise<string> {
@@ -144,25 +149,32 @@ export async function finishConnect(db: Db, env: AppEnv, adminId: string, query:
   const state = query.state ?? "";
   const code = query.code ?? "";
   const row = state.length > 0 ? await pending(db).findOne({ state }) : null;
-  if (row === null || row.adminId !== adminId || row.expiresAt.getTime() < now.getTime() || env.facebookAppId === null || env.facebookAppSecret === null || code.length === 0) {
+  const network = row?.network === "instagram" ? "instagram" : "facebook";
+  const app = appCredentials(env, network);
+  if (row === null || row.adminId !== adminId || row.expiresAt.getTime() < now.getTime() || app === null || code.length === 0) {
     return "/profile?error=connect#social";
   }
-  const exchanged = await exchangePages({ appId: env.facebookAppId, appSecret: env.facebookAppSecret, redirectUri: redirectUri(env.appOrigin), code });
+  const exchanged = await exchangePages({ appId: app.id, appSecret: app.secret, redirectUri: redirectUri(env.appOrigin, network), code });
   if (!exchanged.ok) {
     await pending(db).deleteOne({ state });
     return "/profile?error=connect#social";
   }
-  if (exchanged.pages.length === 1) {
-    const only = exchanged.pages[0];
+  const pages = network === "instagram" ? exchanged.pages.filter((page) => page.igUserId !== null) : exchanged.pages;
+  if (pages.length === 0) {
+    await pending(db).deleteOne({ state });
+    return network === "instagram" ? "/profile?error=instagram#social" : "/profile?error=connect#social";
+  }
+  if (pages.length === 1) {
+    const only = pages[0];
     if (only === undefined) {
       return "/profile?error=connect#social";
     }
-    await saveAccount(db, env, row.targetId, only, now);
+    await saveAccount(db, env, row.targetId, only, network, now);
     await pending(db).deleteOne({ state });
-    await insertAudit(db, { action: "social_connected", actor: adminId, targetId: row.targetId, at: now, details: { pageId: only.pageId } });
-    return "/profile?connected=1#social";
+    await insertAudit(db, { action: "social_connected", actor: adminId, targetId: row.targetId, at: now, details: { pageId: only.pageId, network } });
+    return network === "instagram" ? "/profile?connected=instagram#social" : "/profile?connected=1#social";
   }
-  await pending(db).updateOne({ state }, { $set: { pages: exchanged.pages.map((page) => ({ pageId: page.pageId, pageName: page.pageName, igUserId: page.igUserId, igUsername: page.igUsername, tokenSeal: seal(env.sessionSecret, page.pageToken) })), expiresAt: new Date(now.getTime() + 10 * 60 * 1000) } });
+  await pending(db).updateOne({ state }, { $set: { pages: pages.map((page) => ({ pageId: page.pageId, pageName: page.pageName, igUserId: page.igUserId, igUsername: page.igUsername, tokenSeal: seal(env.sessionSecret, page.pageToken) })), expiresAt: new Date(now.getTime() + 10 * 60 * 1000) } });
   return "/profile?choose=1#social";
 }
 
@@ -180,32 +192,48 @@ export async function choosePage(db: Db, env: AppEnv, adminId: string, pageId: s
   if (token === null) {
     return { ok: false, message: "Choose the Page again. That connection expired." };
   }
-  await saveAccount(db, env, profile.targetId, { ...page, pageToken: token }, now);
+  const network = row.network === "instagram" ? "instagram" : "facebook";
+  await saveAccount(db, env, profile.targetId, { ...page, pageToken: token }, network, now);
   await pending(db).deleteOne({ state: row.state });
   await insertAudit(db, { action: "social_connected", actor: adminId, targetId: profile.targetId, at: now, details: { pageId } });
   return { ok: true };
 }
 
-export async function disconnectAccount(db: Db, actor: string, now: Date): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function disconnectAccount(db: Db, actor: string, network: "facebook" | "instagram", now: Date): Promise<{ ok: true } | { ok: false; message: string }> {
   const profile = await readProfile(db);
   if (profile === null) {
     return { ok: false, message: "Save the client profile first." };
   }
-  await accounts(db).deleteOne({ targetId: profile.targetId });
-  await pending(db).deleteMany({ targetId: profile.targetId });
-  await posts(db).updateMany({ targetId: profile.targetId, status: { $in: ["ready", "scheduled", "publishing"] } }, { $set: { status: "failed", failure: "The Page was disconnected.", updatedAt: now.toISOString() } });
-  await insertAudit(db, { action: "social_disconnected", actor, targetId: profile.targetId, at: now, details: {} });
+  const account = await accounts(db).findOne({ targetId: profile.targetId });
+  if (account === null) {
+    return { ok: true };
+  }
+  const facebookLeft = network === "facebook" ? false : account.status === "connected" || account.status === "needs_reconnect";
+  const instagramLeft = network === "instagram" ? false : account.igStatus === "connected" || account.igStatus === "needs_reconnect";
+  if (!facebookLeft && !instagramLeft) {
+    await accounts(db).deleteOne({ targetId: profile.targetId });
+  } else if (network === "instagram") {
+    await accounts(db).updateOne({ targetId: profile.targetId }, { $set: { igUserId: null, igUsername: null, igTokenSeal: null, igStatus: null, updatedAt: now.toISOString() } });
+  } else {
+    await accounts(db).updateOne({ targetId: profile.targetId }, { $set: { pageId: "", pageName: "", tokenSeal: "", status: "off", updatedAt: now.toISOString() } });
+  }
+  await pending(db).deleteMany({ targetId: profile.targetId, network });
+  await posts(db).updateMany({ targetId: profile.targetId, networks: network, status: { $in: ["ready", "scheduled", "publishing"] } }, { $set: { status: "failed", failure: network === "instagram" ? "Instagram was disconnected." : "The Page was disconnected.", updatedAt: now.toISOString() } });
+  await insertAudit(db, { action: "social_disconnected", actor, targetId: profile.targetId, at: now, details: { network } });
   return { ok: true };
 }
 
 export async function createCustom(db: Db, env: AppEnv, actor: string, topic: string, networks: SocialNetwork[], now: Date): Promise<{ ok: true; post: PublicPost } | { ok: false; message: string }> {
   const profile = await readProfile(db);
   const account = profile === null ? null : await accounts(db).findOne({ targetId: profile.targetId });
-  if (profile === null || account === null || account.status !== "connected") {
-    return { ok: false, message: account?.status === "needs_reconnect" ? "The Facebook connection expired. Connect the Page again." : "Connect a Facebook Page first." };
+  if (profile === null || account === null) {
+    return { ok: false, message: "Connect a Facebook Page or Instagram from the Profile first." };
   }
-  if (networks.includes("instagram") && account.igUserId === null) {
-    return { ok: false, message: "Link a professional Instagram account to this Page before posting there." };
+  if (networks.includes("facebook") && account.status !== "connected") {
+    return { ok: false, message: account.status === "needs_reconnect" ? "The Facebook connection expired. Connect the Page again." : "Connect a Facebook Page first." };
+  }
+  if (networks.includes("instagram") && account.igStatus !== "connected") {
+    return { ok: false, message: account.igStatus === "needs_reconnect" ? "The Instagram connection expired. Connect Instagram again." : "Connect Instagram from the Profile first." };
   }
   const made = await compose(db, env, profile, topic.trim().length >= 2 ? topic.trim() : profile.businessName, now);
   if (!made.ok) {
@@ -276,10 +304,12 @@ async function publishScheduled(db: Db, env: AppEnv, now: Date): Promise<void> {
       await mark(db, post.postId, { status: "failed", failure: "The Page was disconnected." }, now);
       continue;
     }
-    if (account.status === "needs_reconnect") {
+    const facebookPaused = post.networks.includes("facebook") && account.status === "needs_reconnect";
+    const instagramPaused = post.networks.includes("instagram") && account.igStatus === "needs_reconnect";
+    if (facebookPaused || instagramPaused) {
       const when = post.scheduledFor === null ? null : new Date(post.scheduledFor);
       if (when !== null && !sameLocalDate(when, now, settings.timezone)) {
-        await mark(db, post.postId, { status: "failed", failure: "The Facebook connection expired. Connect the Page again." }, now);
+        await mark(db, post.postId, { status: "failed", failure: facebookPaused ? "The Facebook connection expired. Connect the Page again." : "The Instagram connection expired. Connect Instagram again." }, now);
       }
       continue;
     }
@@ -309,15 +339,18 @@ async function openDueSlots(db: Db, env: AppEnv, now: Date): Promise<void> {
       await miss(db, profile.targetId, account?.accountId ?? "none", slot, ["facebook"], "Social autopost is off.", now);
       continue;
     }
-    if (account === null) {
-      await miss(db, profile.targetId, "none", slot, ["facebook"], "Connect a Facebook Page first.", now);
+    const networks: SocialNetwork[] = [];
+    if (account?.status === "connected") {
+      networks.push("facebook");
+    }
+    if (account?.igStatus === "connected") {
+      networks.push("instagram");
+    }
+    if (account === null || networks.length === 0) {
+      const failure = account?.status === "needs_reconnect" ? "The Facebook connection expired. Connect the Page again." : account?.igStatus === "needs_reconnect" ? "The Instagram connection expired. Connect Instagram again." : "Connect Facebook or Instagram from the Profile first.";
+      await miss(db, profile.targetId, account?.accountId ?? "none", slot, ["facebook"], failure, now);
       continue;
     }
-    if (account.status !== "connected") {
-      await miss(db, profile.targetId, account.accountId, slot, ["facebook"], "The Facebook connection expired. Connect the Page again.", now);
-      continue;
-    }
-    const networks: SocialNetwork[] = account.igUserId === null ? ["facebook"] : ["facebook", "instagram"];
     const post = emptyPost(profile.targetId, account.accountId, networks, "autopost", slot, "", now);
     post.status = "publishing";
     try {
@@ -347,34 +380,43 @@ async function openDueSlots(db: Db, env: AppEnv, now: Date): Promise<void> {
 
 async function sendClaimed(db: Db, env: AppEnv, post: PostDoc, autopostOn: boolean, now: Date): Promise<PostDoc> {
   const account = await accounts(db).findOne({ targetId: post.targetId });
-  const allowed = publishAllowed({ accountStatus: account === null ? "missing" : account.status, source: post.source, autopostOn });
-  if (account === null || !allowed || post.imageId === null || post.caption.trim().length === 0) {
-    const failure = account === null ? "The Page was disconnected." : account.status === "needs_reconnect" ? "The Facebook connection expired. Connect the Page again." : post.source === "autopost" && !autopostOn ? "Social autopost is off." : "The post could not be published.";
+  const facebookReady = account !== null && post.networks.includes("facebook") && account.status === "connected";
+  const instagramReady = account !== null && post.networks.includes("instagram") && account.igStatus === "connected";
+  if (account === null || post.source === "autopost" && !autopostOn || !facebookReady && !instagramReady || post.imageId === null || post.caption.trim().length === 0) {
+    const failure = post.source === "autopost" && !autopostOn ? "Social autopost is off." : account === null ? "The Page was disconnected." : "The post could not be published.";
     return mark(db, post.postId, { status: "failed", failure }, now);
-  }
-  const token = openSeal(env.sessionSecret, account.tokenSeal);
-  if (token === null) {
-    await accounts(db).updateOne({ targetId: account.targetId }, { $set: { status: "needs_reconnect", updatedAt: now.toISOString() } });
-    return mark(db, post.postId, { status: "failed", failure: "The Facebook connection expired. Connect the Page again." }, now);
   }
   const imageUrl = `${env.appOrigin}/api/social/media/${post.imageId}`;
   const problems: string[] = [];
   let facebookId = post.facebookId;
   let instagramId = post.instagramId;
-  let reconnect = false;
   if (post.networks.includes("facebook") && facebookId === null) {
-    const sent = await publishFacebook({ pageId: account.pageId, token, imageUrl, caption: post.caption });
-    if (sent.ok) {
-      facebookId = sent.id;
+    const token = openSeal(env.sessionSecret, account.tokenSeal);
+    if (account.status !== "connected" || token === null) {
+      if (account.status === "connected") {
+        await accounts(db).updateOne({ targetId: account.targetId }, { $set: { status: "needs_reconnect", updatedAt: now.toISOString() } });
+      }
+      problems.push("Facebook: The Facebook connection expired. Connect the Page again.");
     } else {
-      const outcome = outcomeMessage(sent);
-      problems.push(`Facebook: ${outcome.message}`);
-      reconnect = outcome.reconnect;
+      const sent = await publishFacebook({ pageId: account.pageId, token, imageUrl, caption: post.caption });
+      if (sent.ok) {
+        facebookId = sent.id;
+      } else {
+        const outcome = outcomeMessage(sent);
+        problems.push(`Facebook: ${outcome.message}`);
+        if (outcome.reconnect) {
+          await accounts(db).updateOne({ targetId: account.targetId }, { $set: { status: "needs_reconnect", updatedAt: now.toISOString() } });
+        }
+      }
     }
   }
-  if (!reconnect && post.networks.includes("instagram") && instagramId === null) {
-    if (account.igUserId === null) {
-      problems.push("Instagram: Link a professional Instagram account to this Page.");
+  if (post.networks.includes("instagram") && instagramId === null) {
+    const token = typeof account.igTokenSeal === "string" && account.igTokenSeal.length > 0 ? openSeal(env.sessionSecret, account.igTokenSeal) : null;
+    if (account.igStatus !== "connected" || token === null || account.igUserId === null) {
+      if (account.igStatus === "connected") {
+        await accounts(db).updateOne({ targetId: account.targetId }, { $set: { igStatus: "needs_reconnect", updatedAt: now.toISOString() } });
+      }
+      problems.push("Instagram: The Instagram connection expired. Connect Instagram again.");
     } else {
       const sent = await publishInstagram({ igUserId: account.igUserId, token, imageUrl, caption: post.caption });
       if (sent.ok) {
@@ -382,12 +424,11 @@ async function sendClaimed(db: Db, env: AppEnv, post: PostDoc, autopostOn: boole
       } else {
         const outcome = outcomeMessage(sent);
         problems.push(`Instagram: ${outcome.message}`);
-        reconnect = outcome.reconnect;
+        if (outcome.reconnect) {
+          await accounts(db).updateOne({ targetId: account.targetId }, { $set: { igStatus: "needs_reconnect", updatedAt: now.toISOString() } });
+        }
       }
     }
-  }
-  if (reconnect) {
-    await accounts(db).updateOne({ targetId: account.targetId }, { $set: { status: "needs_reconnect", updatedAt: now.toISOString() } });
   }
   const status: SocialStatus = problems.length === 0 ? "posted" : "failed";
   const published = [facebookId !== null ? "Facebook published." : "", instagramId !== null ? "Instagram published." : ""].filter((item) => item.length > 0).join(" ");
@@ -501,18 +542,24 @@ async function storeImage(db: Db, jpeg: Buffer): Promise<{ ok: true; imageId: st
   return { ok: true, imageId };
 }
 
-async function saveAccount(db: Db, env: AppEnv, targetId: string, page: PageChoice, now: Date): Promise<void> {
+function appCredentials(env: AppEnv, network: "facebook" | "instagram"): { id: string; secret: string } | null {
+  const id = network === "instagram" ? env.instagramAppId : env.facebookAppId;
+  const secret = network === "instagram" ? env.instagramAppSecret : env.facebookAppSecret;
+  return id === null || secret === null ? null : { id, secret };
+}
+
+async function saveAccount(db: Db, env: AppEnv, targetId: string, page: PageChoice, network: "facebook" | "instagram", now: Date): Promise<void> {
+  const sealToken = seal(env.sessionSecret, page.pageToken);
+  if (network === "instagram") {
+    await accounts(db).updateOne({ targetId }, {
+      $set: { igUserId: page.igUserId, igUsername: page.igUsername, igTokenSeal: sealToken, igStatus: "connected", updatedAt: now.toISOString() },
+      $setOnInsert: { accountId: randomUUID(), targetId, pageId: "", pageName: "", tokenSeal: "", status: "off" },
+    }, { upsert: true });
+    return;
+  }
   await accounts(db).updateOne({ targetId }, {
-    $set: {
-      pageId: page.pageId,
-      pageName: page.pageName,
-      igUserId: page.igUserId,
-      igUsername: page.igUsername,
-      tokenSeal: seal(env.sessionSecret, page.pageToken),
-      status: "connected",
-      updatedAt: now.toISOString(),
-    },
-    $setOnInsert: { accountId: randomUUID(), targetId },
+    $set: { pageId: page.pageId, pageName: page.pageName, tokenSeal: sealToken, status: "connected", updatedAt: now.toISOString() },
+    $setOnInsert: { accountId: randomUUID(), targetId, igUserId: null, igUsername: null, igTokenSeal: null, igStatus: null },
   }, { upsert: true });
 }
 

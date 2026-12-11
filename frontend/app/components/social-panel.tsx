@@ -15,7 +15,8 @@ type Account = {
   pageName: string;
   igUserId: string | null;
   igUsername: string | null;
-  status: "connected" | "needs_reconnect";
+  status: "connected" | "needs_reconnect" | "off";
+  igStatus: "connected" | "needs_reconnect" | null;
 };
 
 type Post = {
@@ -86,8 +87,9 @@ export function SocialPanel() {
   }, []);
 
   const account = home?.account ?? null;
-  const connected = account?.status === "connected";
-  const instagramReady = account !== null && account.igUserId !== null;
+  const facebookReady = account?.status === "connected";
+  const instagramReady = account?.igStatus === "connected";
+  const connected = facebookReady || instagramReady;
   const authorization = home?.posts.find((post) => post.failure?.includes("Page Publishing Authorization"));
   const preview = home?.posts.find((post) => post.status === "ready" && post.source === "custom") ?? null;
 
@@ -122,9 +124,9 @@ export function SocialPanel() {
   }
 
   function research() {
-    const networks = [facebook ? "facebook" : "", instagram && instagramReady ? "instagram" : ""].filter((item) => item.length > 0);
+    const networks = [facebook && facebookReady ? "facebook" : "", instagram && instagramReady ? "instagram" : ""].filter((item) => item.length > 0);
     if (networks.length === 0) {
-      setMessage("Choose Facebook, Instagram, or both.");
+      setMessage(connected ? "Choose Facebook, Instagram, or both." : "Connect Facebook or Instagram from the Profile first.");
       return;
     }
     setBusy(true);
@@ -204,7 +206,7 @@ export function SocialPanel() {
             <input value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Leave blank to research from the client profile" />
           </label>
           <label className="label-row">
-            <input type="checkbox" checked={facebook} onChange={(event) => setFacebook(event.target.checked)} />
+            <input type="checkbox" checked={facebook && facebookReady} onChange={(event) => setFacebook(event.target.checked)} disabled={!facebookReady} />
             <span>Facebook</span>
           </label>
           <label className="label-row">
@@ -270,8 +272,10 @@ function readHome(data: unknown): Home | null {
 function readAccount(value: unknown): Account | null {
   if (typeof value !== "object" || value === null) return null;
   const row = value as Record<string, unknown>;
-  if (typeof row.pageId !== "string" || typeof row.pageName !== "string" || (row.status !== "connected" && row.status !== "needs_reconnect")) return null;
-  return { pageId: row.pageId, pageName: row.pageName, igUserId: typeof row.igUserId === "string" ? row.igUserId : null, igUsername: typeof row.igUsername === "string" ? row.igUsername : null, status: row.status };
+  const status = row.status === "connected" || row.status === "needs_reconnect" ? row.status : "off";
+  const igStatus = row.igStatus === "connected" || row.igStatus === "needs_reconnect" ? row.igStatus : null;
+  if (status === "off" && igStatus === null) return null;
+  return { pageId: typeof row.pageId === "string" ? row.pageId : "", pageName: typeof row.pageName === "string" ? row.pageName : "", igUserId: typeof row.igUserId === "string" ? row.igUserId : null, igUsername: typeof row.igUsername === "string" ? row.igUsername : null, status, igStatus };
 }
 
 function readPost(value: unknown): Post | null {

@@ -1,6 +1,7 @@
 export const GRAPH_VERSION = "v23.0";
 
-const SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "business_management"];
+export const FACEBOOK_SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "business_management"];
+export const INSTAGRAM_SCOPES = ["instagram_basic", "instagram_content_publish", "pages_show_list", "pages_read_engagement"];
 
 export type PageChoice = {
   pageId: string;
@@ -10,18 +11,19 @@ export type PageChoice = {
   igUsername: string | null;
 };
 
-export function loginUrl(appId: string, redirectUri: string, state: string): string {
+export function loginUrl(appId: string, redirectUri: string, state: string, scopes: string[]): string {
   const url = new URL(`https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth`);
   url.searchParams.set("client_id", appId);
   url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("state", state);
-  url.searchParams.set("scope", SCOPES.join(","));
+  url.searchParams.set("scope", scopes.join(","));
   url.searchParams.set("response_type", "code");
   return url.toString();
 }
 
-export function redirectUri(origin: string): string {
-  return `${origin}/api/social/facebook/callback`;
+export function redirectUri(origin: string, network: "facebook" | "instagram" = "facebook"): string {
+  const path = network === "instagram" ? "instagram" : "facebook";
+  return `${origin}/api/social/${path}/callback`;
 }
 
 export async function exchangePages(input: {

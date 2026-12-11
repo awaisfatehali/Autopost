@@ -669,9 +669,15 @@ export function createServer(env: AppEnv = loadEnv()): express.Express {
     void socialGet(req, res, next);
   });
   app.get("/api/social/facebook/start", guard(env, "session"), (req, res, next) => {
-    void socialStart(req, res, next);
+    void socialStart("facebook", req, res, next);
   });
   app.get("/api/social/facebook/callback", guard(env, "session"), (req, res, next) => {
+    void socialCallback(req, res, next);
+  });
+  app.get("/api/social/instagram/start", guard(env, "session"), (req, res, next) => {
+    void socialStart("instagram", req, res, next);
+  });
+  app.get("/api/social/instagram/callback", guard(env, "session"), (req, res, next) => {
     void socialCallback(req, res, next);
   });
   app.post("/api/social/account/choose", guard(env, "write"), (req, res, next) => {

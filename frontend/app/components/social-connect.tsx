@@ -13,7 +13,8 @@ type Account = {
   pageName: string;
   igUserId: string | null;
   igUsername: string | null;
-  status: "connected" | "needs_reconnect";
+  status: "connected" | "needs_reconnect" | "off";
+  igStatus: "connected" | "needs_reconnect" | null;
 };
 
 type Choice = { pageId: string; pageName: string; igUsername: string | null };
@@ -28,7 +29,7 @@ export function SocialConnect() {
   const [linking, setLinking] = useState<Network | null>(null);
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0);
-  const notice = params.get("connected") === "1" ? "The Page is connected." : params.get("error") === "denied" ? "The Facebook connection was cancelled." : params.get("error") === "connect" ? "The Page could not be connected. Try again." : "";
+  const notice = params.get("connected") === "instagram" ? "Instagram is connected." : params.get("connected") === "1" ? "The Page is connected." : params.get("error") === "denied" ? "The connection was cancelled." : params.get("error") === "instagram" ? "That login did not include a professional Instagram account linked to a Page." : params.get("error") === "connect" ? "The account could not be connected. Try again." : "";
 
   useEffect(() => {
     let stop = false;
@@ -50,7 +51,7 @@ export function SocialConnect() {
 
   function connect(network: Network) {
     setLinking(network);
-    void api("/api/social/facebook/start", "GET", undefined, { silent: true }).then((result) => {
+    void api(`/api/social/${network}/start`, "GET", undefined, { silent: true }).then((result) => {
       setLinking(null);
       const url = readUrl(result.data);
       if (!result.ok || url === null) {
@@ -63,7 +64,7 @@ export function SocialConnect() {
 
   function choose(pageId: string) {
     setBusy(true);
-    void api("/api/social/account/choose", "POST", { pageId }, { success: { title: "Page connected", message: "Posts can go to this Page.", next: "Research a post on Social, or turn on Social autopost in Settings." } }).then((result) => {
+    void api("/api/social/account/choose", "POST", { pageId }, { success: { title: "Account connected", message: "Posts can go to this account.", next: "Research a post on Social, or turn on Social autopost in Settings." } }).then((result) => {
       setBusy(false);
       if (result.ok) {
         router.replace("/profile#social");
@@ -72,17 +73,18 @@ export function SocialConnect() {
     });
   }
 
-  function disconnect() {
+  function disconnect(network: Network) {
+    const instagram = network === "instagram";
     void feedback.confirm({
-      title: "Disconnect this Page?",
-      message: "Scheduled posts that have not been published will stop.",
-      next: "You can connect a Page again later.",
+      title: instagram ? "Disconnect Instagram?" : "Disconnect this Page?",
+      message: "Scheduled posts for this account that have not been published will stop.",
+      next: "You can connect it again later.",
       confirmLabel: "Disconnect",
       cancelLabel: "Keep connected",
       destructive: true,
     }).then((yes) => {
       if (!yes) return;
-      void api("/api/social/account/disconnect", "POST", {}, { success: { title: "Page disconnected", message: "The Page is disconnected.", next: "Connect it again when you want to post." } }).then((result) => {
+      void api("/api/social/account/disconnect", "POST", { network }, { success: { title: instagram ? "Instagram disconnected" : "Page disconnected", message: instagram ? "Instagram is disconnected." : "The Page is disconnected.", next: "Connect it again when you want to post." } }).then((result) => {
         if (result.ok) {
           router.replace("/profile#social");
           setTick((value) => value + 1);
@@ -95,26 +97,27 @@ export function SocialConnect() {
     <div className="stack">
       {notice.length > 0 ? <p>{notice}</p> : null}
       {message.length > 0 ? <p>{message}</p> : null}
-      {account?.status === "needs_reconnect" ? <p>The Facebook connection expired. Connect the Page again. Scheduled posts stay paused until then.</p> : null}
+      {account?.status === "needs_reconnect" ? <p>The Facebook connection expired. Connect the Page again. Scheduled Facebook posts stay paused until then.</p> : null}
+      {account?.igStatus === "needs_reconnect" ? <p>The Instagram connection expired. Connect Instagram again. Scheduled Instagram posts stay paused until then.</p> : null}
       <div className="row">
         <FacebookMark />
         <span>{account?.status === "connected" ? account.pageName : "Facebook"}</span>
         {account?.status === "connected" ? (
-          <Button type="button" variant="secondary" onClick={disconnect}>Disconnect</Button>
+          <Button type="button" variant="secondary" onClick={() => disconnect("facebook")}>Disconnect</Button>
         ) : (
           <Button type="button" onClick={() => connect("facebook")} loading={linking === "facebook"}>Connect</Button>
         )}
       </div>
       <div className="row">
         <InstagramMark />
-        <span>{account?.status === "connected" && account.igUsername ? `@${account.igUsername}` : "Instagram"}</span>
-        {account?.status === "connected" && account.igUserId !== null ? (
-          <Button type="button" variant="secondary" onClick={disconnect}>Disconnect</Button>
+        <span>{account?.igStatus === "connected" && account.igUsername ? `@${account.igUsername}` : "Instagram"}</span>
+        {account?.igStatus === "connected" ? (
+          <Button type="button" variant="secondary" onClick={() => disconnect("instagram")}>Disconnect</Button>
         ) : (
           <Button type="button" onClick={() => connect("instagram")} loading={linking === "instagram"}>Connect</Button>
         )}
       </div>
-      <p className="quiet">Instagram connects through the professional account linked to the Facebook Page.</p>
+      <p className="quiet">Facebook and Instagram each use their own Meta app. Instagram still has to be a professional account linked to a Page.</p>
       {choices.length > 0 ? (
         <div className="stack">
           <p>Choose the Page that should publish.</p>
@@ -141,12 +144,15 @@ function readConnection(data: unknown): { account: Account | null; choices: Choi
 function readAccount(value: unknown): Account | null {
   if (typeof value !== "object" || value === null) return null;
   const row = value as Record<string, unknown>;
-  if (typeof row.pageName !== "string" || (row.status !== "connected" && row.status !== "needs_reconnect")) return null;
+  const status = row.status === "connected" || row.status === "needs_reconnect" ? row.status : "off";
+  const igStatus = row.igStatus === "connected" || row.igStatus === "needs_reconnect" ? row.igStatus : null;
+  if (typeof row.pageName !== "string" && igStatus === null && status === "off") return null;
   return {
-    pageName: row.pageName,
+    pageName: typeof row.pageName === "string" ? row.pageName : "",
     igUserId: typeof row.igUserId === "string" ? row.igUserId : null,
     igUsername: typeof row.igUsername === "string" ? row.igUsername : null,
-    status: row.status,
+    status,
+    igStatus,
   };
 }
 

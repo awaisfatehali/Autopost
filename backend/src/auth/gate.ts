@@ -67,6 +67,8 @@ export const API_ACCESS: Record<string, Access> = {
   "GET /api/social": "session",
   "GET /api/social/facebook/start": "session",
   "GET /api/social/facebook/callback": "session",
+  "GET /api/social/instagram/start": "session",
+  "GET /api/social/instagram/callback": "session",
   "POST /api/social/account/choose": "write",
   "POST /api/social/account/disconnect": "write",
   "POST /api/social/posts": "write",

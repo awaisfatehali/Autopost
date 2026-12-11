@@ -31,6 +31,8 @@ export type AppEnv = {
   githubPrivateKey: string | null;
   facebookAppId: string | null;
   facebookAppSecret: string | null;
+  instagramAppId: string | null;
+  instagramAppSecret: string | null;
   imageModel: string | null;
 };
 
@@ -63,6 +65,8 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): AppEnv {
   const githubPrivateKey = readPrivateKey(env.GITHUB_APP_PRIVATE_KEY, names);
   const facebookAppId = readOptionalText(env.FACEBOOK_APP_ID, "FACEBOOK_APP_ID", names);
   const facebookAppSecret = readOptionalText(env.FACEBOOK_APP_SECRET, "FACEBOOK_APP_SECRET", names);
+  const instagramAppId = readOptionalText(env.INSTAGRAM_APP_ID, "INSTAGRAM_APP_ID", names);
+  const instagramAppSecret = readOptionalText(env.INSTAGRAM_APP_SECRET, "INSTAGRAM_APP_SECRET", names);
   const imageModel = readOptionalText(env.OPENAI_IMAGE_MODEL, "OPENAI_IMAGE_MODEL", names);
   if (names.length > 0 || mongoUri === null || sessionSecret === null || bffSecret === null || appOrigin === null || host === null || port === null) {
     throw new ConfigError(names);
@@ -88,6 +92,8 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): AppEnv {
     githubPrivateKey,
     facebookAppId,
     facebookAppSecret,
+    instagramAppId,
+    instagramAppSecret,
     imageModel,
   };
 }

@@ -66,6 +66,6 @@ Create two Vercel projects from this repo.
 1. Website. Set the Root Directory to `frontend`. Environment: `BACKEND_URL` (the API origin, no path) and `BFF_SHARED_SECRET` (at least 16 characters, same value as the API).
 2. API. Leave the Root Directory as the repository root. This uses the root `vercel.json`. Environment: everything in `backend/.env.example`, including `MONGODB_URI`, `SESSION_SECRET` (at least 32 characters), `BFF_SHARED_SECRET`, `CRON_SECRET` (at least 16 characters), and `APP_ORIGIN`. `APP_ORIGIN` is the website origin only, such as `https://your-site.vercel.app`, with no path and no trailing slash. Atlas must allow connections from anywhere, because Vercel does not use a fixed address.
 
-The API project runs one worker pass once a day at 18:00 UTC (11:00 PM in Asia/Karachi). A crawl or a draft waits for that pass. For a blog at a chosen time, and for each social post, keep `npm run worker` running from the `seo` folder. Social connect also needs `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET` on the API.
+The API project runs one worker pass once a day at 18:00 UTC (11:00 PM in Asia/Karachi). A crawl or a draft waits for that pass. For a blog at a chosen time, and for each social post, keep `npm run worker` running from the `seo` folder. Social connect needs `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET` for the Page app, and `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET` for the Instagram app, on the API.
 
 `GET /health` on the API does not require a session. Startup errors list variable names and never the values.

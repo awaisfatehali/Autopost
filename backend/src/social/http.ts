@@ -17,6 +17,7 @@ const deliverBody = z.object({
 }).strict();
 
 const chooseBody = z.object({ pageId: z.string().trim().min(1).max(40) }).strict();
+const disconnectBody = z.object({ network: z.enum(["facebook", "instagram"]) }).strict();
 
 export async function socialGet(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -28,9 +29,9 @@ export async function socialGet(_req: Request, res: Response, next: NextFunction
   }
 }
 
-export async function socialStart(_req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function socialStart(network: "facebook" | "instagram", _req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const result = await startConnect(await getDb(), loadEnv(), emailOf(res), new Date());
+    const result = await startConnect(await getDb(), loadEnv(), emailOf(res), network, new Date());
     res.status(result.ok ? 200 : 400).json(result.ok ? { url: result.url } : { error: { code: "SOCIAL", message: result.message } });
   } catch (error) {
     next(error);
@@ -63,9 +64,14 @@ export async function socialChoose(req: Request, res: Response, next: NextFuncti
   }
 }
 
-export async function socialDisconnect(_req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function socialDisconnect(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const result = await disconnectAccount(await getDb(), emailOf(res), new Date());
+    const parsed = disconnectBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: { code: "VALIDATION", message: "Choose Facebook or Instagram." } });
+      return;
+    }
+    const result = await disconnectAccount(await getDb(), emailOf(res), parsed.data.network, new Date());
     res.status(result.ok ? 200 : 400).json(result.ok ? { ok: true } : { error: { code: "SOCIAL", message: result.message } });
   } catch (error) {
     next(error);
