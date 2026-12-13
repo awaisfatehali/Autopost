@@ -27,7 +27,7 @@ import { enqueueAllowed, isJobType, publicJob } from "./jobs/model";
 import { sniffImage } from "./profile/logo";
 import { createProfileBody, profileFields, targetFields, validationFailure } from "./profile/schema";
 import { applyProfileUpdate, changeTarget, createProfile } from "./profile/target";
-import { defaultSettings, scheduleBlog, settingsBody, withAutopost } from "./settings/schema";
+import { defaultSettings, scheduleBlog, scheduleSocial, settingsBody, withAutopost } from "./settings/schema";
 import {
   adminStore,
   bearerToken,
@@ -286,7 +286,8 @@ export function createServer(env: AppEnv = loadEnv()): express.Express {
         return;
       }
       const db = await getDb();
-      const settings = scheduleBlog(parsed.data, new Date());
+      const now = new Date();
+      const settings = scheduleSocial(scheduleBlog(parsed.data, now), now);
       await writeSettings(db, settings);
       await insertAudit(db, {
         action: "settings_saved",

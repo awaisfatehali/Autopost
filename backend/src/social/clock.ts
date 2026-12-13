@@ -24,12 +24,59 @@ export function slotKey(date: string, time: string): string {
   return `${date}T${time}`;
 }
 
-export function dueSlotKeys(times: readonly string[], timeZone: string, now: Date, taken: ReadonlySet<string>): string[] {
+export function dueSlotKeys(times: readonly string[], timeZone: string, now: Date, taken: ReadonlySet<string>, starts?: readonly string[]): string[] {
   const local = localDateTime(now, timeZone);
   if (local === null) {
     return [];
   }
-  return times.filter((time) => local.time >= time && !taken.has(slotKey(local.date, time))).map((time) => slotKey(local.date, time));
+  return times.flatMap((time, index) => {
+    const start = starts?.[index];
+    if (start !== undefined && local.date < start) {
+      return [];
+    }
+    if (local.time < time || taken.has(slotKey(local.date, time))) {
+      return [];
+    }
+    return [slotKey(local.date, time)];
+  });
+}
+
+export function resolveBlogDate(date: string, time: string, timeZone: string, now: Date): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return null;
+  }
+  const instant = zonedInstant(date, time, timeZone);
+  if (instant === null) {
+    return null;
+  }
+  if (instant.getTime() > now.getTime()) {
+    return date;
+  }
+  const local = localDateTime(now, timeZone);
+  if (local === null) {
+    return null;
+  }
+  return local.time < time ? local.date : shiftDate(local.date, 1);
+}
+
+export function nextSocialDate(time: string, timeZone: string, now: Date): string | null {
+  const local = localDateTime(now, timeZone);
+  if (local === null) {
+    return null;
+  }
+  return local.time < time ? local.date : shiftDate(local.date, 1);
+}
+
+export function shiftDate(date: string, days: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  if (year === undefined || month === undefined || day === undefined) {
+    return date;
+  }
+  const next = new Date(Date.UTC(year, month - 1, day + days));
+  const y = next.getUTCFullYear();
+  const m = String(next.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(next.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 export function zonedInstant(date: string, time: string, timeZone: string): Date | null {

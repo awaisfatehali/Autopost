@@ -73,6 +73,10 @@ export async function writeSettings(db: Db, settings: SettingsRecord): Promise<v
   await db.collection("settings").updateOne({ recordId: SETTINGS_ID }, { $set: { ...settings, recordId: SETTINGS_ID } }, { upsert: true });
 }
 
+export async function writeSocialStarts(db: Db, starts: string[]): Promise<void> {
+  await db.collection("settings").updateOne({ recordId: SETTINGS_ID }, { $set: { "autopost.social.starts": starts } });
+}
+
 export async function insertJob(db: Db, type: JobType, targetId: string, payload: Record<string, unknown>, now: Date): Promise<JobRecord> {
   const job: JobRecord = {
     jobId: randomUUID(),

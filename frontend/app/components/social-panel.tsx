@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { api, errorMessage } from "../lib/api";
+import { socialWaits } from "../lib/schedule-clock";
 import { Button } from "./ui/button";
 
 type Network = "facebook" | "instagram";
@@ -33,7 +34,7 @@ type Post = {
 
 type Home = { account: Account | null; posts: Post[]; publicHost: boolean; timezone: string };
 
-type SocialTimes = { enabled: boolean; postsPerDay: number; times: string[] };
+type SocialTimes = { enabled: boolean; postsPerDay: number; times: string[]; starts: string[] };
 
 const SOCIAL_TIMES = ["09:00", "12:00", "15:00", "18:00"];
 const HOURS = Array.from({ length: 12 }, (_, index) => String(index + 1));
@@ -52,6 +53,7 @@ export function SocialPanel() {
   const [settingsBody, setSettingsBody] = useState<Record<string, unknown> | null>(null);
   const [schedule, setSchedule] = useState<SocialTimes | null>(null);
   const [scheduleSaved, setScheduleSaved] = useState(true);
+  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     let stop = false;
@@ -74,6 +76,11 @@ export function SocialPanel() {
       window.clearInterval(timer);
     };
   }, [tick]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     void api("/api/settings", "GET", undefined, { silent: true }).then((result) => {
@@ -104,7 +111,7 @@ export function SocialPanel() {
       return;
     }
     const autopost = isRecord(settingsBody.autopost) ? settingsBody.autopost : {};
-    const body = { ...settingsBody, autopost: { ...autopost, social: schedule } };
+    const body = { ...settingsBody, autopost: { ...autopost, social: { enabled: schedule.enabled, postsPerDay: schedule.postsPerDay, times: schedule.times } } };
     setSaving(true);
     void api("/api/settings", "PUT", body, { success: { title: "Schedule saved", message: "Social posts will follow these times.", next: "Turn Social autopost off to stop the next posts." } }).then((result) => {
       setSaving(false);
@@ -189,6 +196,11 @@ export function SocialPanel() {
                 }} />
               ))}
             </div>
+            {schedule.enabled ? (
+              <div className="stack">
+                {socialWaits(schedule.times, schedule.starts, scheduleZone(settingsBody, home?.timezone), now, scheduleSaved).map((line, index) => <p key={index} className="quiet">{line}</p>)}
+              </div>
+            ) : null}
             {scheduleSaved ? null : (
               <div className="save-bar">
                 <span>Unsaved changes</span>
@@ -308,7 +320,8 @@ function readSettings(data: unknown): { body: Record<string, unknown>; social: S
   const social = isRecord(data.settings.autopost.social) ? data.settings.autopost.social : null;
   if (social === null || typeof social.enabled !== "boolean" || typeof social.postsPerDay !== "number" || !Array.isArray(social.times)) return null;
   const times = social.times.filter((item): item is string => typeof item === "string");
-  return { body: data.settings, social: { enabled: social.enabled, postsPerDay: social.postsPerDay, times } };
+  const starts = Array.isArray(social.starts) ? social.starts.filter((item): item is string => typeof item === "string") : [];
+  return { body: data.settings, social: { enabled: social.enabled, postsPerDay: social.postsPerDay, times, starts } };
 }
 
 function resizeSocial(social: SocialTimes, count: number): SocialTimes {
@@ -360,6 +373,14 @@ function toClock(clock: ClockParts): string {
   const hour12 = Number(clock.hour) % 12;
   const hour24 = clock.period === "PM" ? hour12 + 12 : hour12;
   return `${String(hour24).padStart(2, "0")}:${clock.minute}`;
+}
+
+function scheduleZone(settings: Record<string, unknown> | null, fallback: string | undefined): string {
+  const autopost = settings !== null && isRecord(settings.autopost) ? settings.autopost : null;
+  if (autopost !== null && typeof autopost.timezone === "string" && autopost.timezone.length > 0) {
+    return autopost.timezone;
+  }
+  return fallback && fallback.length > 0 ? fallback : "Asia/Karachi";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { TaskName } from "../env";
 import { DEFAULT_COST_BUDGET, DEFAULT_SCHEDULE, DEFAULT_TOKEN_BUDGET } from "../ai/constants";
+import { nextSocialDate, resolveBlogDate } from "../social/clock";
 
 export const weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 
@@ -20,6 +21,7 @@ const socialClock = z.object({
   enabled: z.boolean(),
   postsPerDay: z.number().int().min(1).max(4),
   times: z.array(clock).max(4),
+  starts: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(4).default([]),
 }).strict().superRefine((value, ctx) => {
   if (value.times.length !== value.postsPerDay) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Add one time for each post.", path: ["times"] });
@@ -59,7 +61,7 @@ export function defaultAutopost(): SettingsRecord["autopost"] {
   return {
     timezone: DEFAULT_SCHEDULE.timezone,
     blog: { enabled: false, day: DEFAULT_SCHEDULE.day, time: DEFAULT_SCHEDULE.time, on: null },
-    social: { enabled: false, postsPerDay: 1, times: ["12:00"] },
+    social: { enabled: false, postsPerDay: 1, times: ["12:00"], starts: [] },
   };
 }
 
@@ -82,11 +84,15 @@ export function withAutopost(value: SettingsRecord): SettingsRecord {
     return { ...value, autopost: base };
   }
   const blog = stored.autopost.blog ?? base.blog;
+  const social = { ...base.social, ...(stored.autopost.social ?? {}) };
+  const savedStarts = Array.isArray(social.starts) ? social.starts : [];
+  const starts = savedStarts.length === social.times.length ? savedStarts : [];
   return {
     ...value,
     autopost: {
       ...stored.autopost,
       blog: { ...base.blog, ...blog, on: blog.on ?? null },
+      social: { ...social, starts },
     },
   };
 }
@@ -109,8 +115,29 @@ export function nextBlogDate(day: BlogClock["day"], time: string, timezone: stri
 
 export function scheduleBlog(settings: SettingsRecord, now: Date): SettingsRecord {
   const blog = settings.autopost.blog;
-  const on = blog.enabled ? nextBlogDate(blog.day, blog.time, settings.autopost.timezone, now) : null;
-  return { ...settings, autopost: { ...settings.autopost, blog: { ...blog, on } } };
+  if (!blog.enabled) {
+    return { ...settings, autopost: { ...settings.autopost, blog: { ...blog, on: null } } };
+  }
+  const zone = settings.autopost.timezone;
+  const picked = blog.on ?? nextBlogDate(blog.day, blog.time, zone, now);
+  const on = picked === null ? null : resolveBlogDate(picked, blog.time, zone, now);
+  const day = on === null ? blog.day : weekdayFromDate(on);
+  return { ...settings, autopost: { ...settings.autopost, blog: { ...blog, day, on } } };
+}
+
+function weekdayFromDate(date: string): BlogClock["day"] {
+  const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
+  const names = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
+  return names[new Date(Date.UTC(year, (month ?? 1) - 1, day ?? 1)).getUTCDay()] ?? "monday";
+}
+
+export function scheduleSocial(settings: SettingsRecord, now: Date): SettingsRecord {
+  const starts = settings.autopost.social.times.flatMap((time) => {
+    const date = nextSocialDate(time, settings.autopost.timezone, now);
+    return date === null ? [] : [date];
+  });
+  const social = starts.length === settings.autopost.social.times.length ? { ...settings.autopost.social, starts } : settings.autopost.social;
+  return { ...settings, autopost: { ...settings.autopost, social } };
 }
 
 export function blogSlot(blog: BlogClock, timezone: string, now: Date): { due: true; slot: string } | { due: false } {

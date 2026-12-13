@@ -7,6 +7,7 @@ import { Check } from "lucide-react";
 import { useFeedback } from "./feedback";
 import { LoadingSpinner } from "./ui/loading-spinner";
 import { api } from "../lib/api";
+import { blogWait, socialWaits } from "../lib/schedule-clock";
 
 type Settings = {
   models: { fast: string; writer: string; research: string };
@@ -17,7 +18,7 @@ type Settings = {
   autopost: {
     timezone: string;
     blog: { enabled: boolean; day: string; time: string; on: string | null };
-    social: { enabled: boolean; postsPerDay: number; times: string[] };
+    social: { enabled: boolean; postsPerDay: number; times: string[]; starts: string[] };
   };
   emailRecipients: string[];
 };
@@ -39,7 +40,7 @@ const empty: Settings = {
   autopost: {
     timezone: "Asia/Karachi",
     blog: { enabled: false, day: "monday", time: "08:00", on: null },
-    social: { enabled: false, postsPerDay: 1, times: ["12:00"] },
+    social: { enabled: false, postsPerDay: 1, times: ["12:00"], starts: [] },
   },
   emailRecipients: [],
 };
@@ -48,6 +49,7 @@ export function SettingsForm() {
   const feedback = useFeedback();
   const [settings, setSettings] = useState<Settings>(empty);
   const [message, setMessage] = useState("");
+  const [now, setNow] = useState(() => new Date());
   const [action, setAction] = useState("");
   const [task, setTask] = useState("");
   const [from, setFrom] = useState("");
@@ -58,6 +60,11 @@ export function SettingsForm() {
   const [ready, setReady] = useState(false);
   const [saved, setSaved] = useState(false);
   const [baseline, setBaseline] = useState("");
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const loadLogs = useCallback(() => {
     const auditQuery = new URLSearchParams();
@@ -150,15 +157,17 @@ export function SettingsForm() {
           <span>Schedule the next blog</span>
           {saved ? <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span> : null}
         </label>
-        <p className="quiet">Choose the day and time for the next post. The same worker wake writes that article and merges it after that time. After it is published, choose the day and time for the following week. A post you start with Write this still waits for your review.</p>
-        {saved && settings.autopost.blog.enabled ? <p className="quiet">{nextPostLabel(settings.autopost.blog.on, settings.autopost.blog.time)}</p> : null}
+        <p className="quiet">Choose the date and time for the next post. The same worker wake writes that article and merges it after that time. After it is published, choose the date and time for the following week. A post you start with Write this still waits for your review.</p>
+        {settings.autopost.blog.enabled ? <p className="quiet">{blogWait(settings.autopost.blog.on, settings.autopost.blog.time, settings.autopost.timezone, now)}</p> : null}
         <div className="grid-2">
-          <label>
-            Day
-            <select value={settings.autopost.blog.day} onChange={(event) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, blog: { ...settings.autopost.blog, day: event.target.value } } }); }}>
-              {["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => <option key={day} value={day}>{day}</option>)}
-            </select>
-          </label>
+          <div className="field">
+            <span className="label-row">Date{saved && settings.autopost.blog.on !== null ? <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span> : null}</span>
+            <input type="date" aria-label="Blog date" value={settings.autopost.blog.on ?? ""} onChange={(event) => {
+              const on = event.target.value;
+              setSaved(false);
+              setSettings({ ...settings, autopost: { ...settings.autopost, blog: { ...settings.autopost.blog, on: /^\d{4}-\d{2}-\d{2}$/.test(on) ? on : null } } });
+            }} />
+          </div>
           <TimeSelect label="Time" saved={saved && settings.autopost.blog.time.length > 0} value={settings.autopost.blog.time} onChange={(value) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, blog: { ...settings.autopost.blog, time: value } } }); }} />
         </div>
         <h3>Social</h3>
@@ -182,6 +191,11 @@ export function SettingsForm() {
             }} />
           ))}
         </div>
+        {settings.autopost.social.enabled ? (
+          <div className="stack">
+            {socialWaits(settings.autopost.social.times, settings.autopost.social.starts, settings.autopost.timezone, now, saved).map((line, index) => <p key={index} className="quiet">{line}</p>)}
+          </div>
+        ) : null}
         <label>
           <span className="label-row">Email recipients{saved ? <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span> : null}</span>
           <textarea value={settings.emailRecipients.join("\n")} onChange={(event) => { setSaved(false); setSettings({ ...settings, emailRecipients: event.target.value.split("\n").map((item) => item.trim()).filter((item) => item.length > 0) }); }} />
@@ -196,7 +210,8 @@ export function SettingsForm() {
               return;
             }
             setMessage("");
-            void api("/api/settings", "PUT", settings, { success: { title: "Settings saved", message: "Your settings are saved.", next: "The next blog runs on the day and time you chose. After it is published, choose the following week." } }).then((result) => {
+            const payload = { ...settings, autopost: { ...settings.autopost, social: { enabled: settings.autopost.social.enabled, postsPerDay: settings.autopost.social.postsPerDay, times: settings.autopost.social.times } } };
+            void api("/api/settings", "PUT", payload, { success: { title: "Settings saved", message: "Your settings are saved.", next: "The next blog runs on the day and time you chose. After it is published, choose the following week." } }).then((result) => {
               if (result.ok && isRecord(result.data) && isSettings(result.data.settings)) {
                 const next = withAutopost(result.data.settings);
                 setSettings(next);
@@ -333,15 +348,6 @@ function withAutopost(value: Settings): Settings {
   const autopost = value.autopost ?? empty.autopost;
   const blog = { ...empty.autopost.blog, ...autopost.blog, on: autopost.blog?.on ?? null };
   return { ...value, autopost: { ...empty.autopost, ...autopost, blog, social: { ...empty.autopost.social, ...autopost.social } } };
-}
-
-function nextPostLabel(on: string | null, time: string): string {
-  if (on === null) {
-    return "Save to set the next post. After it is published, choose the day and time for the following week.";
-  }
-  const [year = 0, month = 1, day = 1] = on.split("-").map(Number);
-  const label = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, (month ?? 1) - 1, day ?? 1)));
-  return `Next post: ${label} at ${time}. After it is published, choose the day and time for the following week.`;
 }
 
 function isSettings(value: unknown): value is Settings {

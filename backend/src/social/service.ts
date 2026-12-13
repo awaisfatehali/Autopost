@@ -10,11 +10,11 @@ import { openAiResearch } from "../content/openrouter-search";
 import { researchBrief } from "../content/research";
 import type { AppEnv } from "../env";
 import { addKnownUsage } from "../ai/usage";
-import { budgetFromUsage, insertAudit, insertUsage, readProfile, readSettings } from "../store";
+import { budgetFromUsage, insertAudit, insertUsage, readProfile, readSettings, writeSocialStarts } from "../store";
 import { defaultAutopost, withAutopost } from "../settings/schema";
 import type { ClientProfile } from "../profile/target";
 import { captionOk, cleanCaption, publishAllowed } from "./caption";
-import { dueSlotKeys, sameLocalDate, zonedInstant } from "./clock";
+import { dueSlotKeys, nextSocialDate, sameLocalDate, zonedInstant } from "./clock";
 import { openSeal, seal } from "./crypto";
 import { generateJpeg } from "./image";
 import { outcomeMessage } from "./messages";
@@ -332,7 +332,8 @@ async function openDueSlots(db: Db, env: AppEnv, now: Date): Promise<void> {
   }
   const takenRows = await posts(db).find({ targetId: profile.targetId, slot: { $type: "string" } }, { projection: { slot: 1 } }).toArray();
   const taken = new Set(takenRows.flatMap((row) => row.slot === null ? [] : [row.slot]));
-  const keys = dueSlotKeys(settings.social.times, settings.timezone, now, taken);
+  const starts = await socialStarts(db, settings, now);
+  const keys = dueSlotKeys(settings.social.times, settings.timezone, now, taken, starts);
   const account = await accounts(db).findOne({ targetId: profile.targetId });
   for (const slot of keys) {
     if (!settings.social.enabled) {
@@ -561,6 +562,20 @@ async function mark(db: Db, postId: string, patch: Partial<PostDoc>, now: Date):
     throw new Error("The social post was not found.");
   }
   return saved;
+}
+
+async function socialStarts(db: Db, settings: ReturnType<typeof defaultAutopost>, now: Date): Promise<string[]> {
+  if (settings.social.starts.length === settings.social.times.length) {
+    return settings.social.starts;
+  }
+  const starts = settings.social.times.flatMap((time) => {
+    const date = nextSocialDate(time, settings.timezone, now);
+    return date === null ? [] : [date];
+  });
+  if (starts.length === settings.social.times.length) {
+    await writeSocialStarts(db, starts);
+  }
+  return starts;
 }
 
 async function clockOf(db: Db): Promise<ReturnType<typeof defaultAutopost>> {

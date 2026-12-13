@@ -5,7 +5,8 @@ import test from "node:test";
 
 import { enqueueDueBlog, isAutopost, publishAutopost } from "../src/content/autopost";
 import type { AppEnv } from "../src/env";
-import { blogSlot, defaultSettings, nextBlogDate, settingsBody, withAutopost } from "../src/settings/schema";
+import { resolveBlogDate } from "../src/social/clock";
+import { blogSlot, defaultSettings, nextBlogDate, scheduleBlog, settingsBody, withAutopost } from "../src/settings/schema";
 import { writeSettings } from "../src/store";
 
 const monday = new Date("2026-12-07T03:00:00.000Z");
@@ -24,6 +25,13 @@ test("a Monday at 08:00 in Karachi is due and Tuesday is not", () => {
   assert.equal(blogSlot({ ...clock, on: null }, "Asia/Karachi", monday).due, false);
   assert.equal(nextBlogDate("thursday", "16:00", "Asia/Karachi", new Date("2026-12-03T11:10:00.000Z")), "2026-12-10");
   assert.equal(nextBlogDate("thursday", "18:00", "Asia/Karachi", new Date("2026-12-03T10:00:00.000Z")), "2026-12-03");
+  assert.equal(resolveBlogDate("2026-12-20", "14:15", "Asia/Karachi", new Date("2026-12-13T17:18:00.000Z")), "2026-12-20");
+  assert.equal(resolveBlogDate("2026-12-13", "14:15", "Asia/Karachi", new Date("2026-12-13T17:18:00.000Z")), "2026-12-14");
+  assert.equal(resolveBlogDate("2026-12-13", "23:30", "Asia/Karachi", new Date("2026-12-13T17:18:00.000Z")), "2026-12-13");
+  const base = defaultSettings({ fast: "fast", writer: "writer", research: "research" }, false);
+  const chosen = scheduleBlog({ ...base, autopost: { ...base.autopost, blog: { enabled: true, day: "sunday", time: "14:15", on: "2026-12-16" } } }, new Date("2026-12-13T17:18:00.000Z"));
+  assert.equal(chosen.autopost.blog.on, "2026-12-16");
+  assert.equal(chosen.autopost.blog.day, "wednesday");
 });
 
 test("social times must match the daily count", () => {
@@ -50,7 +58,7 @@ test("social on does not enqueue a blog, a slot enqueues once, and a blocked dra
   const base = defaultSettings({ fast: "fast", writer: "writer", research: "research" }, false);
   await writeSettings(db, {
     ...base,
-    autopost: { ...base.autopost, blog: { ...base.autopost.blog, enabled: false }, social: { enabled: true, postsPerDay: 1, times: ["12:00"] } },
+    autopost: { ...base.autopost, blog: { ...base.autopost.blog, enabled: false }, social: { enabled: true, postsPerDay: 1, times: ["12:00"], starts: [] } },
   });
   assert.equal(await enqueueDueBlog(db, monday), null);
   assert.equal(await db.collection("jobs").countDocuments({ type: "weekly" }), 0);
