@@ -131,14 +131,14 @@ export async function startConnect(db: Db, env: AppEnv, adminId: string, network
   if (profile === null) {
     return { ok: false, message: "Save the client profile first." };
   }
-  const app = appCredentials(env, network);
+  const app = appCredentials(env);
   if (app === null) {
-    return { ok: false, message: network === "instagram" ? "The Instagram app is not set up on the server yet." : "The Facebook app is not set up on the server yet." };
+    return { ok: false, message: "The Facebook app is not set up on the server yet." };
   }
   const state = randomBytes(24).toString("hex");
   await pending(db).insertOne({ state, targetId: profile.targetId, adminId, network, expiresAt: new Date(now.getTime() + 10 * 60 * 1000), pages: [] });
   const scopes = network === "instagram" ? INSTAGRAM_SCOPES : FACEBOOK_SCOPES;
-  return { ok: true, url: loginUrl(app.id, redirectUri(env.appOrigin, network), state, scopes) };
+  return { ok: true, url: loginUrl(app.id, redirectUri(env.appOrigin), state, scopes) };
 }
 
 export async function finishConnect(db: Db, env: AppEnv, adminId: string, query: { code?: string; state?: string; error?: string }, now: Date): Promise<string> {
@@ -149,11 +149,11 @@ export async function finishConnect(db: Db, env: AppEnv, adminId: string, query:
   const code = query.code ?? "";
   const row = state.length > 0 ? await pending(db).findOne({ state }) : null;
   const network = row?.network === "instagram" ? "instagram" : "facebook";
-  const app = appCredentials(env, network);
+  const app = appCredentials(env);
   if (row === null || row.adminId !== adminId || row.expiresAt.getTime() < now.getTime() || app === null || code.length === 0) {
     return "/profile?error=connect#social";
   }
-  const exchanged = await exchangePages({ appId: app.id, appSecret: app.secret, redirectUri: redirectUri(env.appOrigin, network), code });
+  const exchanged = await exchangePages({ appId: app.id, appSecret: app.secret, redirectUri: redirectUri(env.appOrigin), code });
   if (!exchanged.ok) {
     await pending(db).deleteOne({ state });
     return "/profile?error=connect#social";
@@ -525,24 +525,20 @@ async function storeImage(db: Db, jpeg: Buffer): Promise<{ ok: true; imageId: st
   return { ok: true, imageId };
 }
 
-function appCredentials(env: AppEnv, network: "facebook" | "instagram"): { id: string; secret: string } | null {
-  const id = network === "instagram" ? env.instagramAppId : env.facebookAppId;
-  const secret = network === "instagram" ? env.instagramAppSecret : env.facebookAppSecret;
-  return id === null || secret === null ? null : { id, secret };
+function appCredentials(env: AppEnv): { id: string; secret: string } | null {
+  return env.facebookAppId === null || env.facebookAppSecret === null ? null : { id: env.facebookAppId, secret: env.facebookAppSecret };
 }
 
 async function saveAccount(db: Db, env: AppEnv, targetId: string, page: PageChoice, network: "facebook" | "instagram", now: Date): Promise<void> {
   const sealToken = seal(env.sessionSecret, page.pageToken);
-  if (network === "instagram") {
-    await accounts(db).updateOne({ targetId }, {
-      $set: { igUserId: page.igUserId, igUsername: page.igUsername, igTokenSeal: sealToken, igStatus: "connected", updatedAt: now.toISOString() },
-      $setOnInsert: { accountId: randomUUID(), targetId, pageId: "", pageName: "", tokenSeal: "", status: "off" },
-    }, { upsert: true });
+  if (network === "instagram" && page.igUserId === null) {
     return;
   }
+  const instagram = page.igUserId === null ? {} : { igUserId: page.igUserId, igUsername: page.igUsername, igTokenSeal: sealToken, igStatus: "connected" as const };
+  const freshInstagram = page.igUserId === null ? { igUserId: null, igUsername: null, igTokenSeal: null, igStatus: null } : {};
   await accounts(db).updateOne({ targetId }, {
-    $set: { pageId: page.pageId, pageName: page.pageName, tokenSeal: sealToken, status: "connected", updatedAt: now.toISOString() },
-    $setOnInsert: { accountId: randomUUID(), targetId, igUserId: null, igUsername: null, igTokenSeal: null, igStatus: null },
+    $set: { pageId: page.pageId, pageName: page.pageName, tokenSeal: sealToken, status: "connected", ...instagram, updatedAt: now.toISOString() },
+    $setOnInsert: { accountId: randomUUID(), targetId, ...freshInstagram },
   }, { upsert: true });
 }
 

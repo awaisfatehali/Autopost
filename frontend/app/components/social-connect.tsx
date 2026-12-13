@@ -117,7 +117,7 @@ export function SocialConnect() {
           <Button type="button" onClick={() => connect("instagram")} loading={linking === "instagram"}>Connect</Button>
         )}
       </div>
-      <p className="quiet">Facebook and Instagram each use their own Meta app. Instagram still has to be a professional account linked to a Page.</p>
+      <p className="quiet">Instagram uses the same Meta app as Facebook. The Instagram account has to be a professional account linked to the Page.</p>
       {choices.length > 0 ? (
         <div className="stack">
           <p>Choose the Page that should publish.</p>
