@@ -25,6 +25,7 @@ export type ReviewDraft = {
   similarity: { score: number; level: string; message: string } | null;
   linkWarning: string | null;
   reviewed: boolean;
+  scheduled?: boolean;
 };
 
 export function ArticleReview({
@@ -60,12 +61,13 @@ export function ArticleReview({
         <label className="field">Body
           <textarea value={draft.bodyHtml} rows={10} onChange={(event) => onPatch({ bodyHtml: event.target.value })} onBlur={() => onSave({ bodyHtml: draft.bodyHtml })} />
         </label>
-        {posted ? null : <label className="field"><input type="checkbox" checked={draft.reviewed} onChange={(event) => { onPatch({ reviewed: event.target.checked }); onSave({ reviewed: event.target.checked }); }} /> I reviewed this content and the facts are correct</label>}
+        {posted || draft.scheduled === true ? null : <label className="field"><input type="checkbox" checked={draft.reviewed} onChange={(event) => { onPatch({ reviewed: event.target.checked }); onSave({ reviewed: event.target.checked }); }} /> I reviewed this content and the facts are correct</label>}
+        {draft.scheduled === true && !posted ? <p className="quiet">This scheduled article publishes on its own.</p> : null}
         <div className="row studio-toolbar">
           {posted ? <p className="m-0 font-semibold">Added to website</p> : (
             <>
               <Button disabled={busy} onClick={onRegenerate}>{busy ? "Working" : "Regenerate"}</Button>
-              <Button disabled={busy} onClick={onPublish}>{busy ? "Preparing the draft" : "Review changes"}</Button>
+              <Button disabled={busy} onClick={onPublish}>{busy ? "Preparing the draft" : draft.scheduled === true ? "Publish" : "Review changes"}</Button>
               <Button type="button" variant="secondary" onClick={() => setSourcesOpen(true)}>View source</Button>
             </>
           )}

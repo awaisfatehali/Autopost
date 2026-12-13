@@ -10,13 +10,13 @@ import { openAiResearch } from "../content/openrouter-search";
 import { researchBrief } from "../content/research";
 import type { AppEnv } from "../env";
 import { addKnownUsage } from "../ai/usage";
-import { budgetFromUsage, insertAudit, insertUsage, readProfile, readSettings, writeSocialStarts } from "../store";
+import { budgetFromUsage, insertAudit, insertUsage, readLogo, readProfile, readSettings, writeSocialStarts } from "../store";
 import { defaultAutopost, withAutopost } from "../settings/schema";
 import type { ClientProfile } from "../profile/target";
-import { captionOk, cleanCaption, publishAllowed } from "./caption";
+import { captionOk, cleanCaption, headlineFrom, publishAllowed, withSiteLink } from "./caption";
 import { dueSlotKeys, nextSocialDate, sameLocalDate, zonedInstant } from "./clock";
 import { openSeal, seal } from "./crypto";
-import { generateJpeg } from "./image";
+import { brandJpeg, generateJpeg } from "./image";
 import { outcomeMessage } from "./messages";
 import { exchangePages, FACEBOOK_SCOPES, INSTAGRAM_SCOPES, loginUrl, publishFacebook, publishInstagram, redirectUri, type PageChoice } from "./meta";
 
@@ -466,7 +466,7 @@ async function compose(db: Db, env: AppEnv, profile: ClientProfile, topic: strin
   const written = await callModel({
     task: "writer",
     modelTask: "writer",
-    system: "Reply with one JSON object {\"caption\": string}. Write one short social caption of 150 to 280 characters. Use only the facts in the prompt. Do not add a price, address, phone number, statistic, or link that is not written there.",
+    system: "Reply with one JSON object {\"caption\": string}. Write one short social caption of 150 to 280 characters about what is most relevant to this post and to the client's website. Use only the facts in the prompt. Do not add a price, address, phone number, statistic, or link. Do not include a website address.",
     prompt: `Business: ${profile.businessName}. Tone: ${profile.toneOfVoice || "clear"}. Services: ${profile.services.join("; ") || "none"}. Areas: ${profile.serviceAreas.join("; ") || "none"}. Facts: ${profile.allowedFacts.join(" ") || "none"}. Avoid: ${profile.topicsToAvoid.join("; ") || "none"}. Notes: ${notes.map((note) => note.quote).join(" | ") || "none"}. Topic: ${topic}. Do not repeat: ${recent.map((row) => row.caption).join(" | ") || "none"}.`,
     rejectMessage: "The caption could not stay within the known facts.",
     model: writer.model,
@@ -485,11 +485,11 @@ async function compose(db: Db, env: AppEnv, profile: ClientProfile, topic: strin
     return { ok: false, message: written.ok ? "The caption could not stay within the known facts." : written.message };
   }
   const caption = cleanCaption(written.value.caption);
-  const pictured = await picture(db, env, profile, topic, caption, notes);
+  const pictured = await picture(db, env, profile, topic, caption, headlineFrom(caption, profile.businessName), notes);
   if (!pictured.ok) {
     return pictured;
   }
-  return { ok: true, topic, caption, imageId: pictured.imageId };
+  return { ok: true, topic, caption: withSiteLink(caption, profile.siteUrl), imageId: pictured.imageId };
 }
 
 function imagePrompt(profile: ClientProfile, topic: string, caption: string, notes: { quote: string }[]): string {
@@ -501,11 +501,12 @@ function imagePrompt(profile: ClientProfile, topic: string, caption: string, not
     `Post: ${caption}`,
     `Research: ${overview.length > 0 ? overview : topic}.`,
     `Use ${profile.brandColors.primary} and ${profile.brandColors.secondary} only as small color accents.`,
+    "Keep the top-left corner and the bottom edge visually simple.",
     "No words, letters, numbers, logos, prices, or street addresses in the image.",
   ].join(" ");
 }
 
-async function picture(db: Db, env: AppEnv, profile: ClientProfile, topic: string, caption: string, notes: { quote: string }[]): Promise<{ ok: true; imageId: string } | { ok: false; message: string }> {
+async function picture(db: Db, env: AppEnv, profile: ClientProfile, topic: string, caption: string, headline: string, notes: { quote: string }[]): Promise<{ ok: true; imageId: string } | { ok: false; message: string }> {
   if (env.aiApiKey === null) {
     return { ok: false, message: "The image could not be generated." };
   }
@@ -518,7 +519,19 @@ async function picture(db: Db, env: AppEnv, profile: ClientProfile, topic: strin
   if (!generated.ok) {
     return generated;
   }
-  return storeImage(db, generated.jpeg);
+  const logo = await readLogo(db);
+  const branded = await brandJpeg(generated.jpeg, headline, logo === null ? null : bytesOf(logo.bytes));
+  return storeImage(db, branded);
+}
+
+function bytesOf(value: unknown): Buffer | null {
+  if (Buffer.isBuffer(value)) {
+    return value;
+  }
+  if (value instanceof Uint8Array) {
+    return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+  }
+  return null;
 }
 
 async function storeImage(db: Db, jpeg: Buffer): Promise<{ ok: true; imageId: string }> {

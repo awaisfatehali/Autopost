@@ -94,7 +94,7 @@ export async function queueDraft(db: Db, kind: "blog" | "page", pageType: PageTy
   if (topic.trim().length < 2) {
     return { ok: false, message: "Enter a topic." };
   }
-  const draft: ContentDraft = emptyDraft(kind, pageType, topic.trim(), profile.targetId, now.toISOString());
+  const draft: ContentDraft = { ...emptyDraft(kind, pageType, topic.trim(), profile.targetId, now.toISOString()), scheduled: options?.autopost === true };
   await drafts(db).insertOne(draft);
   await insertJob(db, kind === "blog" ? "blog" : "new_page", profile.targetId, options?.autopost === true ? { draftId: draft.draftId, autopost: true } : { draftId: draft.draftId }, now);
   return { ok: true, draft: publicDraft(draft, null) };
@@ -169,7 +169,7 @@ export async function runContentJob(db: Db, env: AppEnv, draftId: string, now: D
     status: "ready",
     failure: null,
     version: 1,
-    reviewed: false,
+    reviewed: draft.scheduled === true,
     updatedAt: now.toISOString(),
   };
   await drafts(db).replaceOne({ draftId }, next);
@@ -201,7 +201,7 @@ export async function publishContent(db: Db, env: AppEnv, actor: string, draftId
   if (draft === null || profile === null) {
     return { ok: false, message: "That draft was not found." };
   }
-  const block = approvalBlock(draft);
+  const block = approvalBlock(draft.scheduled === true ? { ...draft, reviewed: true, claims: draft.claims.map((claim) => ({ ...claim, confirmed: true })) } : draft);
   if (block !== null) {
     return { ok: false, message: block };
   }
@@ -319,6 +319,7 @@ function emptyDraft(kind: "blog" | "page", pageType: PageType, topic: string, ta
     placeBlock: null,
     linkWarning: null,
     reviewed: false,
+    scheduled: false,
     contentHash: draftHash(base),
     fixId: null,
     failure: null,

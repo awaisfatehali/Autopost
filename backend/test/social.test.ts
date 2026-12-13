@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { captionOk, holdForWorker, publishAllowed } from "../src/social/caption";
+import { describeWithSite } from "../src/content/draft";
+import { captionOk, headlineFrom, holdForWorker, publishAllowed, withSiteLink } from "../src/social/caption";
+import { brandJpeg } from "../src/social/image";
 import { dueSlotKeys, nextSocialDate, zonedInstant } from "../src/social/clock";
 import { outcomeMessage } from "../src/social/messages";
 
@@ -31,6 +33,17 @@ test("a chosen clock time is read in the profile time zone", () => {
   assert.equal(zonedInstant("2026-12-07", "8:00", "Asia/Karachi"), null);
 });
 
+test("the published caption keeps the site link and the image headline stays short", () => {
+  const caption = "Homeowners can see what shapes a Bucks County home estimate this week.";
+  const linked = withSiteLink(caption, "https://buckscountyhomevaluenow.com");
+  assert.equal(linked.endsWith("https://buckscountyhomevaluenow.com"), true);
+  assert.equal(withSiteLink(linked, "https://buckscountyhomevaluenow.com"), linked);
+  assert.equal(headlineFrom(caption, "Bucks County Home Value Now"), "Homeowners can see what shapes a Bucks County");
+  const described = describeWithSite("What shapes a home estimate in Bucks County.", "https://buckscountyhomevaluenow.com");
+  assert.equal(described.includes("https://buckscountyhomevaluenow.com"), true);
+  assert.equal(described.length <= 160, true);
+});
+
 test("a caption keeps only numbers that were supplied", () => {
   const corpus = "Bucks County home estimate. Serving 18901.";
   assert.equal(captionOk("Homeowners in 18901 can see what shapes a Bucks County home estimate.", corpus), true);
@@ -45,6 +58,18 @@ test("autopost pauses without a connected Page and a custom post can still be he
   assert.equal(publishAllowed({ accountStatus: "connected", source: "custom", autopostOn: false }), true);
   assert.equal(holdForWorker("later"), "scheduled");
   assert.equal(holdForWorker("now"), "publishing");
+});
+
+test("the photo keeps a headline and the client logo", async () => {
+  const sharp = (await import("sharp")).default;
+  const jpeg = await sharp({ create: { width: 320, height: 400, channels: 3, background: "#2c4a3e" } }).jpeg().toBuffer();
+  const logo = await sharp({ create: { width: 32, height: 32, channels: 4, background: "#c9973a" } }).png().toBuffer();
+  const branded = await brandJpeg(jpeg, "Home value this week", logo);
+  const meta = await sharp(branded).metadata();
+  assert.equal(meta.format, "jpeg");
+  assert.equal(meta.width, 320);
+  assert.equal(meta.height, 400);
+  assert.equal(branded.equals(jpeg), false);
 });
 
 test("a Page token expiry and Page Publishing Authorization are stated plainly", () => {

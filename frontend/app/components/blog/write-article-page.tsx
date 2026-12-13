@@ -139,6 +139,10 @@ export function WriteArticlePage() {
             });
           }}
           onPublish={() => {
+            if (draft.scheduled === true) {
+              void publish();
+              return;
+            }
             void feedback.confirm({ title: "Send this draft for review?", message: "This prepares the draft and opens the pull request review.", next: "You still approve it before it is added to the site.", confirmLabel: "Review changes", cancelLabel: "Keep editing", destructive: false }).then((yes) => { if (yes) void publish(); });
           }}
         />
@@ -197,6 +201,7 @@ function asDraft(value: unknown): Draft | null {
     similarity: isSimilarity(row.similarity) ? row.similarity : null,
     linkWarning: typeof row.linkWarning === "string" ? row.linkWarning : null,
     reviewed: row.reviewed === true,
+    scheduled: row.scheduled === true,
     failure: typeof row.failure === "string" ? row.failure : null,
     fixId: typeof row.fixId === "string" ? row.fixId : null,
   };

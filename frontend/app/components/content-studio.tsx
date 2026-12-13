@@ -34,6 +34,7 @@ type Draft = {
   similarity: { score: number; level: string; message: string } | null;
   linkWarning: string | null;
   reviewed: boolean;
+  scheduled?: boolean;
   failure: string | null;
   fixId: string | null;
 };
@@ -242,6 +243,10 @@ export function ContentStudio({ kind }: { kind: "blog" | "page" }) {
           onSave={(patch) => void save(patch)}
           onRegenerate={() => void write(current.topic, current.pageType)}
           onPublish={() => {
+            if (current.scheduled === true) {
+              void publish();
+              return;
+            }
             void feedback.confirm({ title: "Send this draft for review?", message: "This prepares the draft and opens the pull request review.", next: "You still approve it before it is added to the site.", confirmLabel: "Review changes", cancelLabel: "Keep editing", destructive: false }).then((yes) => { if (yes) void publish(); });
           }}
         />

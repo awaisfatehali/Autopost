@@ -162,7 +162,7 @@ export function SettingsForm() {
           <span>Schedule the next blog</span>
           {saved ? <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span> : null}
         </label>
-        <p className="quiet">Choose the date and time for the next post. When that time arrives, the open page writes the article and merges it. After it is published, choose the date and time for the following week. A post you start with Write this still waits for your review.</p>
+        <p className="quiet">Choose the date and time for the next post. When that time arrives, the open page writes the article and merges it. After it is published, choose the date and time for the following week. A post you start with Write this waits for your confirmation.</p>
         {blogLine.length > 0 ? <p className="quiet">{blogLine}</p> : null}
         <div className="grid-2">
           <div className="field">

@@ -4,6 +4,63 @@ async function loadSharp(): Promise<typeof import("sharp")> {
   return import("sharp");
 }
 
+export async function brandJpeg(jpeg: Buffer, headline: string, logo: Buffer | null): Promise<Buffer> {
+  try {
+    const { default: sharp } = await loadSharp();
+    const base = sharp(jpeg);
+    const meta = await base.metadata();
+    const width = meta.width ?? 1080;
+    const height = meta.height ?? 1350;
+    const layers: { input: Buffer; left: number; top: number }[] = [];
+    if (logo !== null && logo.length > 0) {
+      const mark = await sharp(logo, { failOn: "none" }).resize(140, 140, { fit: "inside" }).png().toBuffer();
+      const sized = await sharp(mark).metadata();
+      const markWidth = sized.width ?? 140;
+      const markHeight = sized.height ?? 140;
+      const pad = 12;
+      layers.push({ input: Buffer.from(`<svg width="${markWidth + pad * 2}" height="${markHeight + pad * 2}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" rx="12" fill="#ffffff"/></svg>`), left: 28, top: 28 });
+      layers.push({ input: mark, left: 28 + pad, top: 28 + pad });
+    }
+    const line = headline.trim();
+    if (line.length > 0) {
+      const lines = wrapLine(line, 28).slice(0, 2);
+      const barHeight = 28 + lines.length * 44;
+      const text = lines.map((row, index) => `<text x="36" y="${46 + index * 44}" fill="#ffffff" font-family="Arial, sans-serif" font-size="32" font-weight="700">${escapeXml(row)}</text>`).join("");
+      layers.push({ input: Buffer.from(`<svg width="${width}" height="${barHeight}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="rgba(20,24,22,0.72)"/>${text}</svg>`), left: 0, top: Math.max(0, height - barHeight) });
+    }
+    if (layers.length === 0) {
+      return jpeg;
+    }
+    const out = await base.composite(layers).jpeg({ quality: 85 }).toBuffer();
+    return out.length > 0 ? out : jpeg;
+  } catch {
+    return jpeg;
+  }
+}
+
+function wrapLine(value: string, width: number): string[] {
+  const words = value.split(/\s+/).filter((word) => word.length > 0);
+  const lines: string[] = [];
+  let row = "";
+  for (const word of words) {
+    const next = row.length === 0 ? word : `${row} ${word}`;
+    if (next.length > width && row.length > 0) {
+      lines.push(row);
+      row = word;
+    } else {
+      row = next;
+    }
+  }
+  if (row.length > 0) {
+    lines.push(row);
+  }
+  return lines;
+}
+
+function escapeXml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 export async function toFeedJpeg(input: Buffer): Promise<{ ok: true; jpeg: Buffer } | { ok: false; message: string }> {
   try {
     const { default: sharp } = await loadSharp();
