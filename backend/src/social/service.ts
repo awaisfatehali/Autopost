@@ -510,7 +510,7 @@ async function picture(db: Db, env: AppEnv, profile: ClientProfile, topic: strin
   const generated = await generateJpeg({
     apiKey: env.aiApiKey,
     baseUrl: env.aiBaseUrl,
-    model: env.imageModel ?? "gpt-image-1",
+    model: env.imageModel ?? "gpt-image-2.6-flare",
     prompt: imagePrompt(profile, topic, caption, notes),
   });
   if (!generated.ok) {

@@ -50,7 +50,7 @@ async function requestImage(fetchImpl: typeof fetch, input: { apiKey: string; ba
   }
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    return { ok: false, message: "The image could not be generated." };
+    return { ok: false, message: imageFailure(payload) };
   }
   const row = record(payload)?.data;
   const first = Array.isArray(row) ? record(row[0]) : null;
@@ -84,6 +84,14 @@ export async function downloadImage(fetchImpl: typeof fetch, url: string): Promi
     return { ok: false, message: "The image is too large to publish." };
   }
   return { ok: true, bytes };
+}
+
+function imageFailure(payload: unknown): string {
+  const message = record(record(payload)?.error)?.message;
+  if (typeof message === "string" && /does not exist/i.test(message)) {
+    return "The image model is not available.";
+  }
+  return "The image could not be generated.";
 }
 
 function record(value: unknown): Record<string, unknown> | null {
