@@ -34,12 +34,20 @@ async function contentJob(db: Db, draftId: unknown, autopost: boolean, now: Date
 
 export async function workerPass(db: Db, workerId: string, now: Date, staleMs = 120_000): Promise<string | null> {
   await enqueueDueBlog(db, now);
-  if (now.getTime() - lastSocialPass >= 5 * 60 * 1000) {
+  const collection = jobs(db);
+  if (workerId === "scheduler" || now.getTime() - lastSocialPass >= 5 * 60 * 1000) {
     lastSocialPass = now.getTime();
     try {
       await runSocialPass(db, loadEnv(), now);
     } catch {
       // The next pass tries again. A slot is still attempted only once.
+    }
+  }
+  if (workerId === "scheduler") {
+    await recoverStale(collection, now, staleMs);
+    const weekly = await finishClaim(db, collection, workerId, now, { type: "weekly" });
+    if (weekly?.ok === true) {
+      await finishClaim(db, collection, workerId, now, { type: "blog", autopost: true });
     }
   }
   await failStaleCrawls(db, now, staleMs);
@@ -51,9 +59,13 @@ export async function workerPass(db: Db, workerId: string, now: Date, staleMs = 
       // A pass with no server environment still claims jobs. The worker process loads the environment before this loop.
     }
   }
-  const collection = jobs(db);
   await recoverStale(collection, now, staleMs);
-  const job = await claimJob(collection, workerId, now);
+  const claimed = await finishClaim(db, collection, workerId, now);
+  return claimed === null ? null : claimed.jobId;
+}
+
+async function finishClaim(db: Db, collection: ReturnType<typeof jobs>, workerId: string, now: Date, prefer?: { type: "weekly" | "blog"; autopost?: boolean }): Promise<{ ok: boolean; jobId: string } | null> {
+  const job = await claimJob(collection, workerId, now, prefer);
   if (job === null) {
     return null;
   }
@@ -65,5 +77,5 @@ export async function workerPass(db: Db, workerId: string, now: Date, staleMs = 
         ? await contentJob(db, job.payload.draftId, isAutopost(job.payload), now)
         : runJob(job);
   await finishJob(collection, job, now, outcome);
-  return job.jobId;
+  return { ok: outcome.ok, jobId: job.jobId };
 }

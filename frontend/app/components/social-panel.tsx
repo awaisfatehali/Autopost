@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -216,7 +215,7 @@ export function SocialPanel() {
           <Button type="button" onClick={research} loading={busy}>Research a post</Button>
           {preview !== null ? (
             <div className="stack">
-              {preview.imageId !== null ? <Image src={`/api/social/media/${preview.imageId}`} alt={preview.caption} width={270} height={338} unoptimized /> : null}
+              <PostImage imageId={preview.imageId} caption={preview.caption} />
               <p>{preview.caption}</p>
               <div className="row">
                 <Button type="button" onClick={() => publish("now")} loading={busy}>Post now</Button>
@@ -235,6 +234,7 @@ export function SocialPanel() {
           {home?.posts.filter((post) => post.status !== "ready").map((post) => (
             <article key={post.postId} className="stack">
               <p><strong>{label(post.status)}</strong> · {post.networks.join(", ")} · {post.source === "autopost" ? "Autopost" : "Custom"}</p>
+              <PostImage imageId={post.imageId} caption={post.caption} />
               {post.caption.length > 0 ? <p>{post.caption}</p> : null}
               {post.failure ? <p>{post.failure}</p> : null}
               {post.status === "scheduled" && post.scheduledFor ? <p className="quiet">Scheduled for {new Date(post.scheduledFor).toLocaleString()}</p> : null}
@@ -244,6 +244,11 @@ export function SocialPanel() {
       </section>
     </div>
   );
+}
+
+function PostImage({ imageId, caption }: { imageId: string | null; caption: string }) {
+  if (imageId === null) return null;
+  return <img className="post-preview" src={`/api/social/media/${imageId}`} alt={caption.length > 0 ? caption : "Post image"} />;
 }
 
 function label(status: Status): string {

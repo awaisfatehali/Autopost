@@ -5,7 +5,6 @@ import { Binary, type Db } from "mongodb";
 import { callModel } from "../ai/call-model";
 import { DEFAULT_COST_BUDGET, DEFAULT_TOKEN_BUDGET } from "../ai/constants";
 import { resolveTask } from "../ai/resolve";
-import { getRun } from "../crawl/site-data";
 import { publicFetcher } from "../content/fetch-page";
 import { openAiResearch } from "../content/openrouter-search";
 import { researchBrief } from "../content/research";
@@ -17,7 +16,7 @@ import type { ClientProfile } from "../profile/target";
 import { captionOk, cleanCaption, publishAllowed } from "./caption";
 import { dueSlotKeys, sameLocalDate, zonedInstant } from "./clock";
 import { openSeal, seal } from "./crypto";
-import { downloadImage, generateJpeg, toFeedJpeg } from "./image";
+import { generateJpeg } from "./image";
 import { outcomeMessage } from "./messages";
 import { exchangePages, FACEBOOK_SCOPES, INSTAGRAM_SCOPES, loginUrl, publishFacebook, publishInstagram, redirectUri, type PageChoice } from "./meta";
 
@@ -290,7 +289,8 @@ export async function readSocialImage(db: Db, imageId: string): Promise<Buffer |
     return raw;
   }
   if (raw instanceof Binary) {
-    return Buffer.from(raw.buffer);
+    const length = raw.length();
+    return Buffer.from(raw.buffer.subarray(0, length));
   }
   return null;
 }
@@ -483,24 +483,27 @@ async function compose(db: Db, env: AppEnv, profile: ClientProfile, topic: strin
     return { ok: false, message: written.ok ? "The caption could not stay within the known facts." : written.message };
   }
   const caption = cleanCaption(written.value.caption);
-  const pictured = await picture(db, env, profile, topic, caption);
+  const pictured = await picture(db, env, profile, topic, caption, notes);
   if (!pictured.ok) {
     return pictured;
   }
   return { ok: true, topic, caption, imageId: pictured.imageId };
 }
 
-async function picture(db: Db, env: AppEnv, profile: ClientProfile, topic: string, caption: string): Promise<{ ok: true; imageId: string } | { ok: false; message: string }> {
-  const crawled = await matchingCrawlImage(db, profile.targetId, topic);
-  if (crawled !== null) {
-    const downloaded = await downloadImage(fetch, crawled);
-    if (downloaded.ok) {
-      const fitted = await toFeedJpeg(downloaded.bytes);
-      if (fitted.ok) {
-        return storeImage(db, fitted.jpeg);
-      }
-    }
-  }
+function imagePrompt(profile: ClientProfile, topic: string, caption: string, notes: { quote: string }[]): string {
+  const overview = notes.map((note) => note.quote.trim()).filter((quote) => quote.length > 0).slice(0, 4).join(" ").slice(0, 500);
+  return [
+    "A realistic photo that shows the subject of this social post.",
+    `Business: ${profile.businessName}.`,
+    `Topic: ${topic}.`,
+    `Post: ${caption}`,
+    `Research: ${overview.length > 0 ? overview : topic}.`,
+    `Use ${profile.brandColors.primary} and ${profile.brandColors.secondary} only as small color accents.`,
+    "No words, letters, numbers, logos, prices, or street addresses in the image.",
+  ].join(" ");
+}
+
+async function picture(db: Db, env: AppEnv, profile: ClientProfile, topic: string, caption: string, notes: { quote: string }[]): Promise<{ ok: true; imageId: string } | { ok: false; message: string }> {
   if (env.aiApiKey === null) {
     return { ok: false, message: "The image could not be generated." };
   }
@@ -508,32 +511,12 @@ async function picture(db: Db, env: AppEnv, profile: ClientProfile, topic: strin
     apiKey: env.aiApiKey,
     baseUrl: env.aiBaseUrl,
     model: env.imageModel ?? "gpt-image-1",
-    prompt: `A simple branded graphic about ${topic} for ${profile.businessName}. Caption context: ${caption}. Colors ${profile.brandColors.primary} and ${profile.brandColors.secondary}. No letters, no numbers, no people, no address, and no specific house.`,
+    prompt: imagePrompt(profile, topic, caption, notes),
   });
   if (!generated.ok) {
     return generated;
   }
   return storeImage(db, generated.jpeg);
-}
-
-async function matchingCrawlImage(db: Db, targetId: string, topic: string): Promise<string | null> {
-  const run = await getRun(db, targetId);
-  if (run === null) {
-    return null;
-  }
-  const words = topic.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length >= 4);
-  if (words.length === 0) {
-    return null;
-  }
-  const rows = await db.collection<{ resolvedUrl?: string; alt?: string | null; inChrome?: boolean }>("crawl_images").find({ runId: run.runId, targetId }, { projection: { _id: 0, resolvedUrl: 1, alt: 1, inChrome: 1 } }).limit(80).toArray();
-  const hit = rows.find((image) => {
-    if (typeof image.resolvedUrl !== "string" || !/^https:\/\//i.test(image.resolvedUrl) || image.inChrome === true) {
-      return false;
-    }
-    const hay = `${image.alt ?? ""} ${image.resolvedUrl}`.toLowerCase();
-    return words.some((word) => hay.includes(word));
-  });
-  return hit?.resolvedUrl ?? null;
 }
 
 async function storeImage(db: Db, jpeg: Buffer): Promise<{ ok: true; imageId: string }> {

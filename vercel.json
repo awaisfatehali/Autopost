@@ -10,7 +10,12 @@
   "rewrites": [
     { "source": "/(.*)", "destination": "/api" }
   ],
-  "crons": [
-    { "path": "/api/internal/worker", "schedule": "0 18 * * *" }
-  ]
+  "schedules": {
+    "worker": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/internal/worker",
+      "requestMethod": "GET",
+      "jitter": 15
+    }
+  }
 }

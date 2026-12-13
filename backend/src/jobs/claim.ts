@@ -13,9 +13,9 @@ export async function recoverStale(jobs: Collection<JobDoc>, now: Date, staleMs:
   return result.modifiedCount;
 }
 
-export async function claimJob(jobs: Collection<JobDoc>, workerId: string, now: Date): Promise<JobRecord | null> {
+export async function claimJob(jobs: Collection<JobDoc>, workerId: string, now: Date, prefer?: { type: JobRecord["type"]; autopost?: boolean }): Promise<JobRecord | null> {
   const claimed = await jobs.findOneAndUpdate(
-    { status: "queued", runAt: { $lte: now } },
+    { status: "queued", runAt: { $lte: now }, ...(prefer === undefined ? {} : { type: prefer.type }), ...(prefer?.autopost === true ? { "payload.autopost": true } : {}) },
     { $set: { status: "running", lockedAt: now, lockedBy: workerId, updatedAt: now }, $inc: { attempts: 1 } },
     { sort: { runAt: 1, createdAt: 1 }, returnDocument: "after" },
   );

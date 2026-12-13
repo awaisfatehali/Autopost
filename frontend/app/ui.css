@@ -694,6 +694,13 @@ table.ledger.data-table { table-layout: auto; }
   padding: 16px;
   min-height: 100%;
 }
+.post-preview {
+  display: block;
+  width: 270px;
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
 .check-list { list-style: none; margin: 0; padding: 0; }
 .check-list li { padding: 8px 0; border-bottom: 1px solid var(--rule); }
 .draft-list { min-width: 0; }

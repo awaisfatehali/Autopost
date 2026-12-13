@@ -150,7 +150,7 @@ export function SettingsForm() {
           <span>Schedule the next blog</span>
           {saved ? <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span> : null}
         </label>
-        <p className="quiet">Choose the day and time for the next post. The worker writes that article and merges it. After it is published, choose the day and time for the following week. A post you start with Write this still waits for your review.</p>
+        <p className="quiet">Choose the day and time for the next post. The same worker wake writes that article and merges it after that time. After it is published, choose the day and time for the following week. A post you start with Write this still waits for your review.</p>
         {saved && settings.autopost.blog.enabled ? <p className="quiet">{nextPostLabel(settings.autopost.blog.on, settings.autopost.blog.time)}</p> : null}
         <div className="grid-2">
           <label>
