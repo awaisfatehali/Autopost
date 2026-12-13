@@ -76,6 +76,7 @@ export type PublicPost = {
   imageId: string | null;
   status: SocialStatus;
   scheduledFor: string | null;
+  slot: string | null;
   failure: string | null;
   createdAt: string;
 };
@@ -615,6 +616,7 @@ function publicPost(post: PostDoc): PublicPost {
     imageId: post.imageId,
     status: post.status,
     scheduledFor: post.scheduledFor,
+    slot: post.slot,
     failure: post.failure,
     createdAt: post.createdAt,
   };

@@ -7,6 +7,7 @@ import { Check } from "lucide-react";
 import { useFeedback } from "./feedback";
 import { LoadingSpinner } from "./ui/loading-spinner";
 import { api } from "../lib/api";
+import { dueKey, usePublishDue } from "../lib/publish-due";
 import { blogWait, socialWaits } from "../lib/schedule-clock";
 
 type Settings = {
@@ -112,6 +113,10 @@ export function SettingsForm() {
     document.getElementById("blog-schedule")?.scrollIntoView({ block: "start" });
   }, [ready]);
 
+  const blogLine = settings.autopost.blog.enabled ? blogWait(settings.autopost.blog.on, settings.autopost.blog.time, settings.autopost.timezone, now) : "";
+  const socialLines = settings.autopost.social.enabled ? socialWaits(settings.autopost.social.times, settings.autopost.social.starts, settings.autopost.timezone, now, saved) : [];
+  usePublishDue(saved, dueKey([blogLine, ...socialLines]));
+
   if (!ready) {
     return (
       <div className="record" aria-busy="true">
@@ -157,8 +162,8 @@ export function SettingsForm() {
           <span>Schedule the next blog</span>
           {saved ? <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span> : null}
         </label>
-        <p className="quiet">Choose the date and time for the next post. The same worker wake writes that article and merges it after that time. After it is published, choose the date and time for the following week. A post you start with Write this still waits for your review.</p>
-        {settings.autopost.blog.enabled ? <p className="quiet">{blogWait(settings.autopost.blog.on, settings.autopost.blog.time, settings.autopost.timezone, now)}</p> : null}
+        <p className="quiet">Choose the date and time for the next post. When that time arrives, the open page writes the article and merges it. After it is published, choose the date and time for the following week. A post you start with Write this still waits for your review.</p>
+        {blogLine.length > 0 ? <p className="quiet">{blogLine}</p> : null}
         <div className="grid-2">
           <div className="field">
             <span className="label-row">Date{saved && settings.autopost.blog.on !== null ? <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span> : null}</span>
@@ -193,7 +198,7 @@ export function SettingsForm() {
         </div>
         {settings.autopost.social.enabled ? (
           <div className="stack">
-            {socialWaits(settings.autopost.social.times, settings.autopost.social.starts, settings.autopost.timezone, now, saved).map((line, index) => <p key={index} className="quiet">{line}</p>)}
+            {socialLines.map((line, index) => <p key={index} className="quiet">{line}</p>)}
           </div>
         ) : null}
         <label>

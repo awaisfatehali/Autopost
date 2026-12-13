@@ -74,6 +74,7 @@ export const API_ACCESS: Record<string, Access> = {
   "POST /api/social/posts": "write",
   "POST /api/social/posts/publish": "write",
   "GET /api/social/media/:imageId": "public",
+  "POST /api/autopost/due": "write",
 };
 
 export function canMutate(role: Role): boolean {

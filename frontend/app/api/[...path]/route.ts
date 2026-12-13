@@ -66,7 +66,7 @@ async function proxy(request: Request, context: RouteContext): Promise<Response>
   const slowRefresh = joined === "fixes/refresh";
   const slowList = joined === "fixes";
   const slowPublish = joined === "blog/publish" || joined === "pages/publish";
-  const slowSocial = joined === "social/posts" || joined === "social/posts/publish";
+  const slowSocial = joined === "social/posts" || joined === "social/posts/publish" || joined === "autopost/due";
   const slowModel = joined === "blog/topics" || joined === "settings/test-ai" || slowFix || slowRefresh || slowScan || slowList || slowPublish || slowSocial;
   let upstream: Response;
   try {

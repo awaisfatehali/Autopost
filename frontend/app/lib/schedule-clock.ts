@@ -110,14 +110,15 @@ export function formatClock(time: string): string {
 
 export function blogWait(picked: string | null, time: string, timeZone: string, now: Date): string {
   const date = picked !== null && /^\d{4}-\d{2}-\d{2}$/.test(picked) ? resolveBlogDate(picked, time, timeZone, now) : null;
-  return waitCopy({ label: "The next blog", date, time, timeZone, now, due: "The next worker wake writes it." });
+  return waitCopy({ label: "The next blog", date, time, timeZone, now, due: "Writing it now." });
 }
 
-export function socialWaits(times: readonly string[], starts: readonly string[], timeZone: string, now: Date, useStored: boolean): string[] {
+export function socialWaits(times: readonly string[], starts: readonly string[], timeZone: string, now: Date, useStored: boolean, taken: ReadonlySet<string> = new Set()): string[] {
   return times.map((time, index) => {
     const stored = useStored && starts.length === times.length ? starts[index] ?? null : nextSocialDate(time, timeZone, now);
+    const date = stored !== null && taken.has(`${stored}T${time}`) ? nextSocialDate(time, timeZone, now) : stored;
     const label = times.length === 1 ? "The next social post" : `Post ${index + 1}`;
-    return waitCopy({ label, date: stored, time, timeZone, now, due: "The next worker wake publishes it." });
+    return waitCopy({ label, date, time, timeZone, now, due: "Publishing it now." });
   });
 }
 

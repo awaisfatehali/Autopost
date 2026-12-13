@@ -14,6 +14,7 @@ import { sessionPrecheck, type Access, type Role } from "./auth/gate";
 import { loginWith } from "./auth/login";
 import { clientKey, limitLogin } from "./auth/rate";
 import { getDb } from "./db";
+import { workerPass } from "./worker/pass";
 import { loadEnv, type AppEnv } from "./env";
 import { crawlLimitsOf, listRuns, publicRun, readRun, requestCancel, saveCrawlLimits, startCrawl } from "./crawl/job";
 import { getFacts, getPageModel, getSiteRecord } from "./crawl/site-data";
@@ -692,6 +693,14 @@ export function createServer(env: AppEnv = loadEnv()): express.Express {
   });
   app.post("/api/social/posts/publish", guard(env, "write"), (req, res, next) => {
     void socialDeliver(req, res, next);
+  });
+  app.post("/api/autopost/due", guard(env, "write"), async (_req, res, next) => {
+    try {
+      const jobId = await workerPass(await getDb(), "scheduler", new Date());
+      res.status(200).json({ ok: true, jobId });
+    } catch (error) {
+      next(error);
+    }
   });
   app.get("/api/social/media/:imageId", guard(env, "public"), (req, res, next) => {
     void socialImage(req, res, next);

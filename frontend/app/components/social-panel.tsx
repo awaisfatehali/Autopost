@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { api, errorMessage } from "../lib/api";
+import { dueKey, usePublishDue } from "../lib/publish-due";
 import { socialWaits } from "../lib/schedule-clock";
 import { Button } from "./ui/button";
 
@@ -28,6 +29,7 @@ type Post = {
   imageId: string | null;
   status: Status;
   scheduledFor: string | null;
+  slot: string | null;
   failure: string | null;
   createdAt: string;
 };
@@ -98,6 +100,9 @@ export function SocialPanel() {
   const connected = facebookReady || instagramReady;
   const authorization = home?.posts.find((post) => post.failure?.includes("Page Publishing Authorization"));
   const preview = home?.posts.find((post) => post.status === "ready" && post.source === "custom") ?? null;
+  const takenSlots = new Set((home?.posts ?? []).flatMap((post) => post.slot === null ? [] : [post.slot]));
+  const scheduleLines = schedule?.enabled === true ? socialWaits(schedule.times, schedule.starts, scheduleZone(settingsBody, home?.timezone), now, scheduleSaved, takenSlots) : [];
+  usePublishDue(scheduleSaved && schedule?.enabled === true, dueKey(scheduleLines));
 
   function updateSchedule(next: SocialTimes) {
     setSchedule(next);
@@ -175,7 +180,7 @@ export function SocialPanel() {
       </section>
       <section className="dash-card">
         <h2>Scheduler</h2>
-        <p className="quiet">When this is on, a short post is researched and published at each time. Turn it off and the next posts stop. Times use {home?.timezone || "the Settings time zone"}.</p>
+        <p className="quiet">When this is on, a short post is researched and published at each time. When the time arrives, the open page publishes it. Turn it off and the next posts stop. Times use {home?.timezone || "the Settings time zone"}.</p>
         {schedule === null ? <p className="quiet">Loading the schedule…</p> : (
           <>
             <label className="label-row">
@@ -198,7 +203,7 @@ export function SocialPanel() {
             </div>
             {schedule.enabled ? (
               <div className="stack">
-                {socialWaits(schedule.times, schedule.starts, scheduleZone(settingsBody, home?.timezone), now, scheduleSaved).map((line, index) => <p key={index} className="quiet">{line}</p>)}
+                {scheduleLines.map((line, index) => <p key={index} className="quiet">{line}</p>)}
               </div>
             ) : null}
             {scheduleSaved ? null : (
@@ -310,6 +315,7 @@ function readPost(value: unknown): Post | null {
     imageId: typeof row.imageId === "string" ? row.imageId : null,
     status,
     scheduledFor: typeof row.scheduledFor === "string" ? row.scheduledFor : null,
+    slot: typeof row.slot === "string" ? row.slot : null,
     failure: typeof row.failure === "string" ? row.failure : null,
     createdAt: typeof row.createdAt === "string" ? row.createdAt : "",
   };
