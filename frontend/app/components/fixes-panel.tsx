@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { useFeedback } from "./feedback";
 import { api, errorMessage } from "../lib/api";
+import { REPO_SCAN_EVENT } from "./repo-scan-button";
 import { shipAction } from "../lib/fixable";
 import { type FixView } from "./fix-review";
 import { Button } from "./ui/button";
@@ -32,7 +33,6 @@ export function FixesPanel() {
   const [running, setRunning] = useState(false);
   const [scanReady, setScanReady] = useState(false);
   const [scanMessage, setScanMessage] = useState("Run and confirm the repo scan first.");
-  const [scanBusy, setScanBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busyRule, setBusyRule] = useState("");
@@ -73,6 +73,8 @@ export function FixesPanel() {
 
   useEffect(() => {
     load();
+    window.addEventListener(REPO_SCAN_EVENT, load);
+    return () => window.removeEventListener(REPO_SCAN_EVENT, load);
   }, []);
 
   async function act(path: string, fix: FixView) {
@@ -104,33 +106,6 @@ export function FixesPanel() {
     }
     setMessage("");
     load();
-  }
-
-  async function runRepoScan() {
-    setScanBusy("run");
-    setMessage("");
-    const result = await api("/api/scan", "POST", undefined, { progress: "Comparing crawled pages with the repository." });
-    setScanBusy("");
-    if (!result.ok || !isRecord(result.data)) {
-      return;
-    }
-    const verified = typeof result.data.verified === "number" ? result.data.verified : 0;
-    const total = typeof result.data.total === "number" ? result.data.total : 0;
-    setScanReady(false);
-    setScanMessage("Scan finished. Confirm it, then accept a fix.");
-    feedback.success({ title: "Repo scan finished", message: `${verified} of ${total} pages match a file in the repository.`, next: "Confirm the scan before opening a pull request." });
-  }
-
-  async function confirmRepoScan() {
-    setScanBusy("confirm");
-    setMessage("");
-    const result = await api("/api/scan/confirm", "POST", undefined, { success: { title: "Scan confirmed", message: "The repo scan is confirmed.", next: "Accept a fix to open a pull request." } });
-    setScanBusy("");
-    if (!result.ok) {
-      return;
-    }
-    setScanReady(true);
-    setScanMessage("");
   }
 
   async function acceptAndOpen(ruleId: string) {
@@ -213,10 +188,6 @@ export function FixesPanel() {
         <div>
           <h1>Fixes</h1>
           <p className="dash-meta">{criticalCount} critical, {improveCount} improvements</p>
-        </div>
-        <div className="row">
-          <Button disabled={scanBusy.length > 0} onClick={() => void runRepoScan()}>{scanBusy === "run" ? "Scanning the repository" : "Run repo scan"}</Button>
-          <Button variant="secondary" disabled={scanBusy.length > 0} onClick={() => void confirmRepoScan()}>{scanBusy === "confirm" ? "Confirming the scan" : "Confirm scan"}</Button>
         </div>
       </header>
       {error.length > 0 ? <ErrorState title="The fixes could not be loaded" onRetry={load}>{error}</ErrorState> : null}

@@ -17,6 +17,9 @@
   --warning-wash: #f8eadc;
   --danger: #8d2f2f;
   --danger-wash: #f8e6e4;
+  --scan-current: #1d4f91;
+  --scan-current-wash: #e7f0fb;
+  --scan-current-border: #b7d0f0;
   --focus: #1e3f34;
   --disabled-fill: #e7e1d8;
   --disabled-text: #4a433b;
@@ -76,6 +79,9 @@
   --warning-wash: #3a2a1c;
   --danger: #f0b0aa;
   --danger-wash: #3a2220;
+  --scan-current: #b9d4f5;
+  --scan-current-wash: #1c2a3a;
+  --scan-current-border: #3d5f86;
   --focus: #e3c27a;
   --disabled-fill: #2a2622;
   --disabled-text: #e4d8c8;

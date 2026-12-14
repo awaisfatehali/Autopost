@@ -4,6 +4,7 @@ import { ChevronDown, FileText, Gauge, Heading, Image, Info, Search, Share2, Typ
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, errorMessage } from "../lib/api";
+import { REPO_SCAN_EVENT } from "./repo-scan-button";
 import { APP_NAME } from "../config";
 import { buildCrawlReport, downloadHtml, type ReportIssue } from "../lib/crawl-report";
 import {
@@ -97,7 +98,6 @@ export function CrawlPanel() {
   const [downloading, setDownloading] = useState(false);
   const [scanMessage, setScanMessage] = useState("");
   const [scanReady, setScanReady] = useState(false);
-  const [scanBusy, setScanBusy] = useState("");
   const [repo, setRepo] = useState("the repository");
   const [review, setReview] = useState<FixView | null>(null);
   const [zone, setZone] = useState("Asia/Karachi");
@@ -141,12 +141,16 @@ export function CrawlPanel() {
 
   useEffect(() => {
     load();
-    void api("/api/scan", "GET").then((result) => {
-      if (!isRecord(result.data)) return;
-      setScanReady(result.data.ready === true);
-      setScanMessage(typeof result.data.message === "string" ? result.data.message : "");
-      setRepo(typeof result.data.repo === "string" && result.data.repo.length > 0 ? result.data.repo : "the repository");
-    });
+    function readScan() {
+      void api("/api/scan", "GET", undefined, { silent: true }).then((result) => {
+        if (!isRecord(result.data)) return;
+        setScanReady(result.data.ready === true);
+        setScanMessage(typeof result.data.message === "string" ? result.data.message : "");
+        setRepo(typeof result.data.repo === "string" && result.data.repo.length > 0 ? result.data.repo : "the repository");
+      });
+    }
+    readScan();
+    window.addEventListener(REPO_SCAN_EVENT, readScan);
     void api("/api/fixes", "GET").then((result) => {
       if (!isRecord(result.data) || !Array.isArray(result.data.fixes)) return;
       const done = result.data.fixes.flatMap((fix) => {
@@ -163,6 +167,7 @@ export function CrawlPanel() {
       const timezone = settings.schedule.timezone;
       if (typeof timezone === "string" && timezone.length > 0) setZone(timezone);
     });
+    return () => window.removeEventListener(REPO_SCAN_EVENT, readScan);
   }, []);
 
   useEffect(() => {
@@ -284,8 +289,6 @@ export function CrawlPanel() {
           {run !== null ? (
             <Button variant="secondary" disabled={downloading} loading={downloading} onClick={() => void downloadReport()}>{downloading ? "Preparing the report" : "Download Report"}</Button>
           ) : null}
-          <Button variant="secondary" disabled={scanBusy.length > 0} onClick={() => void runRepoScan()}>{scanBusy === "run" ? "Scanning the repository" : "Run repo scan"}</Button>
-          <Button variant="secondary" disabled={scanBusy.length > 0} onClick={() => void confirmRepoScan()}>{scanBusy === "confirm" ? "Confirming the scan" : "Confirm scan"}</Button>
           {run !== null ? (
             <Menu label="Export" items={[
               { id: "findings", label: "Findings CSV", onSelect: () => { window.location.assign(exportHref(run.runId, "findings")); } },
@@ -315,7 +318,7 @@ export function CrawlPanel() {
             <p className="prose">{summaryLine({ pages: run.counts.pages, improvements: run.counts.improvements, attention: run.counts.attention, fixable, scanReady })}</p>
             {scanReady ? null : (
               <div className="notice">
-                <p>{scanMessage.length > 0 ? scanMessage : "GitHub is connected. Use Run repo scan, then Confirm scan, before Fix it."}</p>
+                <p>{scanMessage.length > 0 ? scanMessage : "Use Repo scan in the header, then confirm it, before Fix it."}</p>
               </div>
             )}
             <ul className="stat-strip">
@@ -414,27 +417,6 @@ export function CrawlPanel() {
       {review !== null ? <FixReview fix={review} repo={repo} open onClose={() => setReview(null)} onChange={setReview} /> : null}
     </div>
   );
-
-  async function runRepoScan() {
-    setScanBusy("run");
-    const result = await api("/api/scan", "POST", undefined, { progress: "Comparing crawled pages with the repository." });
-    setScanBusy("");
-    if (!result.ok || !isRecord(result.data)) return;
-    const verified = typeof result.data.verified === "number" ? result.data.verified : 0;
-    const total = typeof result.data.total === "number" ? result.data.total : 0;
-    setScanReady(false);
-    setScanMessage("Scan finished. Confirm it, then use Fix it.");
-    feedback.success({ title: "Repo scan finished", message: `${verified} of ${total} pages match a file in the repository.`, next: "Confirm the scan, then use Fix it." });
-  }
-
-  async function confirmRepoScan() {
-    setScanBusy("confirm");
-    const result = await api("/api/scan/confirm", "POST", undefined, { success: { title: "Scan confirmed", message: "The repo scan is confirmed.", next: "Use Fix it to merge a change." } });
-    setScanBusy("");
-    if (!result.ok) return;
-    setScanReady(true);
-    setScanMessage("");
-  }
 
   function cancel(runId: string) {
     void feedback.confirm({

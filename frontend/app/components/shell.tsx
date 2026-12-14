@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { APP_NAME } from "../config";
 import { useFeedback } from "./feedback";
 import { api } from "../lib/api";
+import { RepoScanButton } from "./repo-scan-button";
 import { SiteFooter } from "./site-footer";
 import { ThemeToggle } from "./theme";
 import { Menu as AccountMenu } from "./ui/overlay";
@@ -182,6 +183,7 @@ export function Shell({ email, children }: { email: string; children: React.Reac
             <p className="ops-title">{title}</p>
           </div>
           <div className="ops-tools">
+            <RepoScanButton />
             <ThemeToggle />
             <AccountMenu label={email.slice(0, 1).toUpperCase()} items={[{ id: "sign-out", label: "Sign out", onSelect: signOut }]} />
           </div>
