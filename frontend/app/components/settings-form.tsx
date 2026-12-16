@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check } from "lucide-react";
 
 import { useFeedback } from "./feedback";
+import { useRole } from "./role";
 import { LoadingSpinner } from "./ui/loading-spinner";
 import { api } from "../lib/api";
 import { dueKey, usePublishDue } from "../lib/publish-due";
@@ -48,6 +49,7 @@ const empty: Settings = {
 
 export function SettingsForm() {
   const feedback = useFeedback();
+  const admin = useRole() === "admin";
   const [settings, setSettings] = useState<Settings>(empty);
   const [message, setMessage] = useState("");
   const [now, setNow] = useState(() => new Date());
@@ -106,8 +108,8 @@ export function SettingsForm() {
       }
       setReady(true);
     });
-    loadLogs();
-  }, [loadLogs]);
+    if (admin) loadLogs();
+  }, [admin, loadLogs]);
 
   useEffect(() => {
     if (!ready || window.location.hash !== "#blog-schedule") return;
@@ -132,7 +134,7 @@ export function SettingsForm() {
       <header className="dash-head">
         <div>
           <h1>Settings</h1>
-          <p className="dash-meta">Models, autopost, and the activity log.</p>
+          <p className="dash-meta">{admin ? "Models, autopost, and the activity log." : "Models and autopost."}</p>
         </div>
         {saved ? <span className="saved-mark"><Check size={16} aria-hidden="true" /> Saved</span> : <span className="saved-mark">Unsaved changes</span>}
       </header>
@@ -230,7 +232,7 @@ export function SettingsForm() {
         </div> : null}
         <div className="row">
           <button className="btn btn-secondary" type="button" onClick={() => {
-            void api("/api/settings/test-ai", "POST", undefined, { progress: "Testing the AI connection.", success: { title: "AI connection works", message: "The model answered.", next: "You can use AI drafts and fixes." } }).then(() => loadLogs());
+            void api("/api/settings/test-ai", "POST", undefined, { progress: "Testing the AI connection.", success: { title: "AI connection works", message: "The model answered.", next: "You can use AI drafts and fixes." } }).then(() => { if (admin) loadLogs(); });
           }}>Test AI connection</button>
           <button className="btn btn-secondary" type="button" onClick={() => {
             void api("/api/settings/test-github", "POST", undefined, { progress: "Testing the GitHub connection." }).then((result) => {
@@ -240,6 +242,7 @@ export function SettingsForm() {
           }}>Test GitHub connection</button>
         </div>
       </details>
+      {admin ? <>
       <details id="activity" className="dash-card fold">
         <summary><h2>Activity</h2></summary>
         {month.length === 0 ? <p>No AI usage this month.</p> : (
@@ -267,6 +270,7 @@ export function SettingsForm() {
         <h3>AI usage</h3>
         <LogTable rows={usage.map((row) => [row.at, row.task, row.status, row.costState === "unknown" ? "unknown" : String(row.cost)])} />
       </details>
+      </> : null}
       </div>
     </div>
   );

@@ -733,7 +733,7 @@ export function createServer(env: AppEnv = loadEnv()): express.Express {
     }
   });
 
-  app.get("/api/logs/audit", guard(env, "session"), async (req, res, next) => {
+  app.get("/api/logs/audit", guard(env, "admin"), async (req, res, next) => {
     try {
       const action = typeof req.query.action === "string" ? req.query.action.trim() : "";
       const from = dateParam(req.query.from);
@@ -757,7 +757,7 @@ export function createServer(env: AppEnv = loadEnv()): express.Express {
     }
   });
 
-  app.get("/api/logs/usage", guard(env, "session"), async (req, res, next) => {
+  app.get("/api/logs/usage", guard(env, "admin"), async (req, res, next) => {
     try {
       const task = typeof req.query.task === "string" ? req.query.task.trim() : "";
       const from = dateParam(req.query.from);

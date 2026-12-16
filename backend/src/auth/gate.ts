@@ -1,6 +1,6 @@
 export type Role = "admin" | "viewer";
 
-export type Access = "public" | "session" | "write";
+export type Access = "public" | "session" | "write" | "admin";
 
 export const PAGE_ACCESS: Record<string, Access> = {
   "/login": "public",
@@ -28,8 +28,8 @@ export const API_ACCESS: Record<string, Access> = {
   "POST /api/settings/test-ai": "write",
   "GET /api/jobs": "session",
   "POST /api/jobs": "write",
-  "GET /api/logs/audit": "session",
-  "GET /api/logs/usage": "session",
+  "GET /api/logs/audit": "admin",
+  "GET /api/logs/usage": "admin",
   "GET /api/crawls": "session",
   "GET /api/crawls/current": "session",
   "POST /api/crawls": "write",
@@ -109,7 +109,7 @@ export function sessionPrecheck(input: {
   if (writing && !input.csrfOk) {
     return { ok: false, status: 403, code: "CSRF" };
   }
-  if (input.access === "write" && !canMutate(input.role)) {
+  if ((input.access === "write" || input.access === "admin") && !canMutate(input.role)) {
     return { ok: false, status: 403, code: "FORBIDDEN" };
   }
   return { ok: true };

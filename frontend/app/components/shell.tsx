@@ -9,6 +9,7 @@ import { APP_NAME } from "../config";
 import { useFeedback } from "./feedback";
 import { api } from "../lib/api";
 import { RepoScanButton } from "./repo-scan-button";
+import { RoleProvider, type WorkspaceRole } from "./role";
 import { SiteFooter } from "./site-footer";
 import { ThemeToggle } from "./theme";
 import { Menu as AccountMenu } from "./ui/overlay";
@@ -51,7 +52,7 @@ function sidebarCollapsed(): boolean {
   return localStorage.getItem(SIDEBAR_KEY) !== "open";
 }
 
-export function Shell({ email, children }: { email: string; children: React.ReactNode }) {
+export function Shell({ email, role, children }: { email: string; role: WorkspaceRole; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -188,7 +189,7 @@ export function Shell({ email, children }: { email: string; children: React.Reac
             <AccountMenu label={email.slice(0, 1).toUpperCase()} items={[{ id: "sign-out", label: "Sign out", onSelect: signOut }]} />
           </div>
         </header>
-        <main id="content" className="ops-content">{children}</main>
+        <main id="content" className="ops-content"><RoleProvider role={role}>{children}</RoleProvider></main>
         <SiteFooter />
         <nav className="ops-bottom" aria-label="Primary">
           {primary.map((item) => {

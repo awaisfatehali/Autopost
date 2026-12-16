@@ -23,7 +23,7 @@ test("every page and API route requires a session except login", () => {
   for (const [key, access] of Object.entries(API_ACCESS)) {
     const [method, route] = key.split(" ");
     assert.match(source, new RegExp(`app\\.${method?.toLowerCase()}\\("${route}"`));
-    const guard = access === "public" ? 'guard(env, "public")' : access === "write" ? 'guard(env, "write")' : 'guard(env, "session")';
+    const guard = access === "public" ? 'guard(env, "public")' : access === "write" ? 'guard(env, "write")' : access === "admin" ? 'guard(env, "admin")' : 'guard(env, "session")';
     assert.equal(source.includes(`${method?.toLowerCase()}("${route}", ${guard}`), true, key);
   }
 });
@@ -51,6 +51,12 @@ test("a viewer cannot change data and a missing session is rejected", () => {
     assert.equal(missing.status, 401);
   }
   assert.equal(sessionPrecheck({ method: "GET", access: "session", role: "viewer", csrfOk: true }).ok, true);
+  const logs = sessionPrecheck({ method: "GET", access: "admin", role: "viewer", csrfOk: true });
+  assert.equal(logs.ok, false);
+  if (!logs.ok) {
+    assert.equal(logs.status, 403);
+  }
+  assert.equal(sessionPrecheck({ method: "GET", access: "admin", role: "admin", csrfOk: true }).ok, true);
 });
 
 test("login rate limit and lockout", async () => {

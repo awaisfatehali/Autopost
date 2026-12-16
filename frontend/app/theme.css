@@ -175,6 +175,7 @@ button {
 .ops-crumb li + li::before { content: "/"; margin-right: 8px; }
 .ops-title { font-size: 14px; line-height: 22px; font-weight: 600; }
 .ops-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.ops-tools .menu { left: auto; right: 0; transform-origin: top right; white-space: nowrap; }
 .ops-scan {
   border-color: var(--border);
   background: var(--surface);
@@ -577,13 +578,14 @@ tr.is-selected { background: color-mix(in srgb, var(--primary) 10%, transparent)
   }
   dialog.drawer .stack > .row:first-child { position: sticky; top: 0; z-index: 1; background: var(--surface); }
   dialog.drawer .drawer-close { width: 44px; min-width: 44px; align-self: flex-end; }
-  .menu {
+  .menu, .ops-tools .menu {
     position: fixed;
     left: 16px;
     right: 16px;
     top: auto;
     bottom: calc(16px + env(safe-area-inset-bottom));
     min-width: 0;
+    white-space: normal;
   }
   .crawl-detail.is-open { top: 0; bottom: 0; max-height: none; height: 100dvh; }
   .studio-side { order: -1; }

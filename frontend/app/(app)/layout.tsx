@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { type WorkspaceRole } from "../components/role";
 import { Shell } from "../components/shell";
 import { loadFrontendEnv } from "../../src/env";
 import { SESSION_COOKIE } from "../../src/session";
@@ -30,10 +31,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!response.ok || !isUser(body)) {
     return <p className="main">The API is unavailable.</p>;
   }
-  const email = body.user.email;
-  return <Shell email={email}>{children}</Shell>;
+  return <Shell email={body.user.email} role={body.user.role}>{children}</Shell>;
 }
 
-function isUser(value: unknown): value is { user: { email: string } } {
-  return typeof value === "object" && value !== null && "user" in value && typeof value.user === "object" && value.user !== null && "email" in value.user && typeof value.user.email === "string";
+function isUser(value: unknown): value is { user: { email: string; role: WorkspaceRole } } {
+  if (typeof value !== "object" || value === null || !("user" in value)) return false;
+  const user = value.user;
+  if (typeof user !== "object" || user === null || !("email" in user) || !("role" in user)) return false;
+  return typeof user.email === "string" && (user.role === "admin" || user.role === "viewer");
 }

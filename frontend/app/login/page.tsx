@@ -72,7 +72,7 @@ export default function LoginPage() {
           <div className="stack">
             <p className="caption">{APP_NAME}</p>
             <h1>Sign in</h1>
-            <p className="quiet">This workspace is private. Use the admin account created on the server.</p>
+            <p className="quiet">This workspace is private. Sign in with the account created for you.</p>
           </div>
           <TextField label="Email" type="email" inputMode="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required />
           <Field label="Password" error={passwordError}>
