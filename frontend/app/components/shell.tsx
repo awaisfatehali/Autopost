@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, ChevronLeft, ChevronRight, FilePlus2, Menu, PenLine, ScanSearch, Settings, Share2, Wrench } from "lucide-react";
+import { Building2, ChevronLeft, FilePlus2, Menu, PenLine, ScanSearch, Settings, Share2, Wrench } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -147,7 +147,7 @@ export function Shell({ email, children }: { email: string; children: React.Reac
             <p className="ops-brand-site">{site}</p>
           </div>
           <button type="button" className="btn btn-quiet btn-sm ops-icon-btn" aria-pressed={collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={toggleCollapsed}>
-            {collapsed ? <ChevronRight aria-hidden="true" size={16} /> : <ChevronLeft aria-hidden="true" size={16} />}
+            <ChevronLeft className={collapsed ? "ops-chev is-out" : "ops-chev"} aria-hidden="true" size={16} />
           </button>
         </div>
         <nav className="ops-nav" aria-label="Workspace">

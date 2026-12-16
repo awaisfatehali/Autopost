@@ -190,7 +190,7 @@ test("paths and caps block traversal and oversized changes", () => {
   assert.notEqual(allowedRepoPath("", ".github/workflows/ci.html"), null);
   assert.notEqual(allowedRepoPath("", "package.json"), null);
   assert.equal(allowedRepoPath("site", "site/index.html"), null);
-  assert.match(overCap(26, 1, 10) ?? "", /25/);
+  assert.equal(overCap(33, 1, 10), null);
   assert.match(overCap(1, 801, 10) ?? "", /800/);
 });
 

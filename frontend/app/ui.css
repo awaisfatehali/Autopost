@@ -338,6 +338,12 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
   border-radius: var(--radius-float);
   box-shadow: var(--shadow-float);
   padding: 6px;
+  transform-origin: top left;
+  animation: menu-in 200ms var(--ease);
+}
+@keyframes menu-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
 }
 .menu button {
   width: 100%;

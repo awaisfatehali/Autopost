@@ -21,7 +21,7 @@ import {
 
 const draftBody = z.object({
   ruleId: z.string().trim().min(1).max(80),
-  pages: z.array(z.string().max(300)).max(25).optional(),
+  pages: z.array(z.string().max(300)).max(500).optional(),
   values: z.record(z.string().max(200), z.string().max(200)).optional(),
   confirmCanonical: z.boolean().optional(),
 }).strict();

@@ -36,7 +36,7 @@ button {
   display: grid;
   grid-template-columns: var(--sidebar) minmax(0, 1fr);
   min-height: 100vh;
-  transition: grid-template-columns 200ms var(--ease);
+  transition: grid-template-columns 320ms var(--ease);
 }
 .ops.is-rail { --sidebar: 88px; }
 .ops-scrim { display: none; }
@@ -53,7 +53,7 @@ button {
   background: var(--surface);
   border-right: 1px solid var(--border);
   box-shadow: var(--shadow-1);
-  transition: width 200ms var(--ease);
+  transition: width 320ms var(--ease);
 }
 .ops-brand { display: flex; align-items: center; gap: 10px; padding: 16px; }
 .ops-mark {
@@ -85,7 +85,23 @@ button {
   color: var(--text);
   text-decoration: none;
   font-weight: 500;
+  transition: padding 320ms var(--ease), gap 320ms var(--ease), background var(--motion) var(--ease);
 }
+.ops-label,
+.ops-kicker,
+.ops-brand-copy,
+.ops-user-copy {
+  overflow: hidden;
+  max-width: 220px;
+  opacity: 1;
+  transition: max-width 320ms var(--ease), max-height 320ms var(--ease), opacity 200ms var(--ease), margin 320ms var(--ease);
+}
+.ops-label, .ops-kicker { white-space: nowrap; }
+.ops-kicker { max-height: 28px; }
+.ops-brand-copy { max-height: 64px; min-width: 0; }
+.ops-user-copy { max-height: 120px; min-width: 0; }
+.ops-chev { transition: transform 320ms var(--ease); }
+.ops-chev.is-out { transform: rotate(180deg); }
 .ops-item:hover { background: var(--accent-wash); }
 .ops-item[aria-current="page"] {
   background: color-mix(in srgb, var(--primary) 12%, var(--surface));
@@ -114,9 +130,9 @@ button {
 .ops.is-rail .ops-brand-copy,
 .ops.is-rail .ops-kicker,
 .ops.is-rail .ops-label,
-.ops.is-rail .ops-item .chip,
-.ops.is-rail .ops-user-copy { display: none; }
-.ops.is-rail .ops-item { justify-content: center; padding: 8px; }
+.ops.is-rail .ops-user-copy { max-width: 0; max-height: 0; opacity: 0; margin: 0; }
+.ops.is-rail .ops-item .chip { display: none; }
+.ops.is-rail .ops-item { justify-content: center; gap: 0; padding: 8px; }
 .ops.is-rail .ops-item:hover .ops-tip,
 .ops.is-rail .ops-item:focus-visible .ops-tip { display: block; }
 .ops-user {
@@ -399,11 +415,23 @@ tr.is-selected { background: color-mix(in srgb, var(--primary) 10%, transparent)
 .fix-group summary { display: flex; gap: 8px; align-items: center; cursor: pointer; font-weight: 600; }
 .fix-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .fix-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; }
+.fold { interpolate-size: allow-keywords; gap: 0; transition: gap 280ms var(--ease); }
+.fold[open] { gap: 12px; }
 .fold > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
 .fold > summary::-webkit-details-marker { display: none; }
-.fold > summary::after { content: ""; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); }
+.fold > summary::after { content: ""; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform 280ms var(--ease), margin-top 280ms var(--ease); }
 .fold[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
 .fold > summary h2 { margin: 0; }
+.fold::details-content,
+.fix-group::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition: height 280ms var(--ease), opacity 220ms var(--ease), content-visibility 280ms allow-discrete;
+}
+.fold[open]::details-content,
+.fix-group[open]::details-content { height: auto; opacity: 1; }
+.fix-group { interpolate-size: allow-keywords; }
 .fix-history .ledger th,
 .fix-history .ledger td { text-align: center; vertical-align: middle; }
 .fix-history .row { justify-content: center; align-items: center; flex-wrap: wrap; }
@@ -477,7 +505,7 @@ tr.is-selected { background: color-mix(in srgb, var(--primary) 10%, transparent)
   .gate-secret input { padding-right: 56px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ops, .ops-side, .dash-card, .btn, .gate-card, .crawl > *, .crawl-detail, .crawl-progress { transition: none; animation: none; }
+  .ops, .ops-side, .ops-label, .ops-kicker, .ops-brand-copy, .ops-user-copy, .ops-chev, .ops-item, .fold, .fold::details-content, .fix-group::details-content, .menu, .dash-card, .btn, .gate-card, .crawl > *, .crawl-detail, .crawl-progress { transition: none; animation: none; }
   .dash-skel, .dash-skel span { animation: none; }
 }
 

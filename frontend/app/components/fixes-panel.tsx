@@ -298,7 +298,7 @@ export function FixesPanel() {
           <div className="stack">
             <p>{preview.how}</p>
             <Stepper phase={running ? step : "draft"} />
-            <p className="dash-note">Apply this fix. This stays open, with the loader, until each step has started and the fix is on the site.</p>
+            <p className="dash-note">{pageQuestion(preview.pages.length)} The loader stays up until the fix is on the site.</p>
             <div className="row">
               <Button variant="secondary" disabled={running} onClick={() => setPreview(null)}>Cancel</Button>
               <Button loading={running} disabled={running} onClick={() => void acceptAndOpen(preview.ruleId)}>{running ? "Applying this fix" : "Apply this fix"}</Button>
@@ -357,6 +357,11 @@ function issuesFrom(findings: unknown[], rules: unknown[]): Issue[] {
 
 function severityOf(value: unknown): Severity | null {
   return value === "attention" || value === "improvement" ? value : null;
+}
+
+function pageQuestion(count: number): string {
+  if (count <= 1) return "Are you sure you want to change this page?";
+  return `Are you sure you want to change these ${count} pages?`;
 }
 
 function FilterChip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: string }) {

@@ -2,7 +2,6 @@ const SAFE = /^[A-Za-z0-9._/-]+$/;
 const BLOCKED = /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb)$/i;
 const CONFIG = /\.(env|config\.(js|mjs|cjs|ts)|yml|yaml)$/i;
 
-export const MAX_FILES = 25;
 export const MAX_DIFF_LINES = 800;
 export const MAX_FILE_BYTES = 100_000;
 
@@ -28,10 +27,7 @@ export function allowedRepoPath(contentRoot: string, filePath: string): string |
   return null;
 }
 
-export function overCap(files: number, diffLines: number, bytes: number): string | null {
-  if (files > MAX_FILES) {
-    return `This change touches ${files} files. The limit is ${MAX_FILES}.`;
-  }
+export function overCap(_files: number, diffLines: number, bytes: number): string | null {
   if (diffLines > MAX_DIFF_LINES) {
     return `This change is ${diffLines} lines. The limit is ${MAX_DIFF_LINES}.`;
   }
