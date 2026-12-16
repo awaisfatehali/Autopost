@@ -145,8 +145,8 @@ export function ProfileForm() {
         Ignore robots.txt (I manage this site)
       </label>
       <div className="record-main">
-      <section id="target" className="dash-card">
-        <h2>Website</h2>
+      <details id="target" className="dash-card fold">
+        <summary><h2>Website</h2></summary>
         <p className="quiet">These fields identify the site. After the first save, use Change target. A new target is never compared with the previous site.</p>
         <div className="grid-2">
           <Text label="Site URL" value={profile.siteUrl} disabled={exists} saved={savedMark && profile.siteUrl.length > 0} error={messageFor(errors, "siteUrl")} onChange={(value) => setProfile({ ...profile, siteUrl: value })} />
@@ -157,13 +157,13 @@ export function ProfileForm() {
           <Text label="Installation id" value={profile.installationId} disabled={exists} saved={savedMark && profile.installationId.length > 0} error={messageFor(errors, "installationId")} onChange={(value) => setProfile({ ...profile, installationId: value })} />
         </div>
         {exists ? <ChangeTarget current={profile} onChanged={setProfile} /> : null}
-      </section>
-      <section id="business" className="dash-card">
-        <h2>Business</h2>
+      </details>
+      <details id="business" className="dash-card fold">
+        <summary><h2>Business</h2></summary>
         <Text label="Business name" hint="The name used in drafts and on the site." value={profile.businessName} saved={savedMark && profile.businessName.length > 0} error={messageFor(errors, "businessName")} onChange={(value) => setProfile({ ...profile, businessName: value })} />
-      </section>
-      <section id="brand" className="dash-card">
-        <h2>Brand</h2>
+      </details>
+      <details id="brand" className="dash-card fold">
+        <summary><h2>Brand</h2></summary>
         <div className="brand-preview" style={{ background: safeColor(profile.brandColors.primary, "#1e3f34"), color: "#f7f3eb" }}>
           <strong>{profile.businessName || "Business name"}</strong>
           <span style={{ color: safeColor(profile.brandColors.secondary, "#e3c27a") }}>Accent</span>
@@ -175,9 +175,9 @@ export function ProfileForm() {
         <Lines label="Services" value={profile.services} saved={savedMark && profile.services.length > 0} error={messageFor(errors, "services")} onChange={(value) => setProfile({ ...profile, services: value })} />
         <Lines label="Locations" value={profile.locations} saved={savedMark && profile.locations.length > 0} error={messageFor(errors, "locations")} onChange={(value) => setProfile({ ...profile, locations: value })} />
         <Lines label="Service areas" value={profile.serviceAreas} saved={savedMark && profile.serviceAreas.length > 0} error={messageFor(errors, "serviceAreas")} onChange={(value) => setProfile({ ...profile, serviceAreas: value })} />
-      </section>
-      <section id="facts" className="dash-card">
-        <h2>Facts</h2>
+      </details>
+      <details id="facts" className="dash-card fold">
+        <summary><h2>Facts</h2></summary>
         <Lines label="Target customers" hint="Who the writing should speak to." value={[profile.targetCustomers]} saved={savedMark && profile.targetCustomers.length > 0} error={messageFor(errors, "targetCustomers")} onChange={(value) => setProfile({ ...profile, targetCustomers: value.join("\n") })} />
         <Lines label="Tone of voice" value={[profile.toneOfVoice]} saved={savedMark && profile.toneOfVoice.length > 0} error={messageFor(errors, "toneOfVoice")} onChange={(value) => setProfile({ ...profile, toneOfVoice: value.join("\n") })} />
         <Lines label="Facts the AI may claim" value={profile.allowedFacts} saved={savedMark && profile.allowedFacts.length > 0} error={messageFor(errors, "allowedFacts")} onChange={(value) => setProfile({ ...profile, allowedFacts: value })} />
@@ -187,9 +187,9 @@ export function ProfileForm() {
         <Lines label="Source URLs" value={profile.sourceUrls} saved={savedMark && profile.sourceUrls.length > 0} error={messageFor(errors, "sourceUrls")} onChange={(value) => setProfile({ ...profile, sourceUrls: value })} />
         <Text label="Main call to action" value={profile.callToAction} saved={savedMark && profile.callToAction.length > 0} error={messageFor(errors, "callToAction")} onChange={(value) => setProfile({ ...profile, callToAction: value })} />
         <Lines label="Required disclaimers" value={[profile.disclaimers]} saved={savedMark && profile.disclaimers.length > 0} error={messageFor(errors, "disclaimers")} onChange={(value) => setProfile({ ...profile, disclaimers: value.join("\n") })} />
-      </section>
-      <section id="social" className="dash-card">
-        <h2>Contact</h2>
+      </details>
+      <details id="social" className="dash-card fold">
+        <summary><h2>Contact</h2></summary>
         <Suspense fallback={<p className="quiet">Loading connections…</p>}>
           <SocialConnect />
         </Suspense>
@@ -207,7 +207,7 @@ export function ProfileForm() {
           </div>
         ))}
         <button className="secondary" type="button" onClick={() => setProfile({ ...profile, socialHandles: [...profile.socialHandles, { platform: "facebook", handle: "", profileUrl: "" }] })}>Add handle</button>
-      </section>
+      </details>
       {dirty ? (
         <div className="save-bar">
           <span>Unsaved changes</span>

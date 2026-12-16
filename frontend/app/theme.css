@@ -399,6 +399,14 @@ tr.is-selected { background: color-mix(in srgb, var(--primary) 10%, transparent)
 .fix-group summary { display: flex; gap: 8px; align-items: center; cursor: pointer; font-weight: 600; }
 .fix-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .fix-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; }
+.fold > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ""; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); }
+.fold[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.fold > summary h2 { margin: 0; }
+.fix-history .ledger th,
+.fix-history .ledger td { text-align: center; vertical-align: middle; }
+.fix-history .row { justify-content: center; align-items: center; flex-wrap: wrap; }
 .fix-card h3 { margin: 0; font-size: 14px; line-height: 22px; }
 .studio-shell { display: flex; flex-direction: column; gap: 16px; }
 .studio-shell > * { animation: dash-rise 200ms var(--ease) both; }
@@ -509,6 +517,10 @@ tr.is-selected { background: color-mix(in srgb, var(--primary) 10%, transparent)
   table.ledger, table.ledger tbody, table.ledger tr, table.ledger td, table.ledger th { display: block; width: 100%; }
   table.ledger tr { margin: 0 0 12px; padding: 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
   table.ledger td, table.ledger th { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 6px 0; white-space: normal; }
+  .fix-history table.ledger td,
+  .fix-history table.ledger th { flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .fix-history table.ledger td::before,
+  .fix-history table.ledger th::before { text-align: center; }
   table.ledger td::before, table.ledger th::before { content: attr(data-label); color: var(--muted); font-size: 13px; font-weight: 500; }
   .ledger .btn, .ledger .status, .ledger .chip { white-space: normal; }
   .studio-panes .ledger-wrap { overflow-x: auto; }

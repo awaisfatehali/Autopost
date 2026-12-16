@@ -113,40 +113,50 @@ export function FixesPanel() {
     setRunning(true);
     setStep("draft");
     setMessage("");
-    const drafted = await api("/api/fixes/draft", "POST", { ruleId }, { progress: "Drafting the fix from the crawl." });
+    const working = feedback.progress("Applying this fix.");
+    const drafted = await api("/api/fixes/draft", "POST", { ruleId }, { timeoutMs: 55_000, silent: true });
     if (!drafted.ok || !isRecord(drafted.data) || !isFix(drafted.data.fix) || typeof drafted.data.fix.contentHash !== "string") {
+      working.finish();
       setBusyRule("");
       setRunning(false);
+      feedback.error({ title: "The fix was not applied", message: errorMessage(drafted.data, "The fix could not be drafted."), next: "Try again from this popup." });
       return;
     }
     setStep("approved");
+    working.update("Applying this fix.");
     const approved = await api("/api/fixes/approve", "POST", { fixId: drafted.data.fix.fixId, hash: drafted.data.fix.contentHash }, { silent: true });
     if (!approved.ok || !isRecord(approved.data) || !isFix(approved.data.fix)) {
+      working.finish();
       setBusyRule("");
       setRunning(false);
-      feedback.error({ title: "The fix was not approved", message: errorMessage(approved.data, "The fix was not approved."), next: "Draft it again." });
+      feedback.error({ title: "The fix was not applied", message: errorMessage(approved.data, "The fix was not approved."), next: "Try again from this popup." });
       return;
     }
     setStep("pr");
-    const opened = await api("/api/fixes/open", "POST", { fixId: drafted.data.fix.fixId }, { progress: "Opening the pull request." });
+    working.update("Applying this fix.");
+    const opened = await api("/api/fixes/open", "POST", { fixId: drafted.data.fix.fixId }, { silent: true });
     if (!opened.ok || !isRecord(opened.data) || !isFix(opened.data.fix)) {
+      working.finish();
       setBusyRule("");
       setRunning(false);
+      feedback.error({ title: "The fix was not applied", message: errorMessage(opened.data, "The pull request did not open."), next: "Try again from this popup." });
       load();
       return;
     }
     setStep("merged");
-    const merged = await api("/api/fixes/merge", "POST", { fixId: drafted.data.fix.fixId }, { progress: "Merging the pull request.", silent: true });
+    working.update("Applying this fix.");
+    const merged = await api("/api/fixes/merge", "POST", { fixId: drafted.data.fix.fixId }, { silent: true });
+    working.finish();
     setBusyRule("");
     setRunning(false);
     setPreview(null);
     const pullUrl = typeof opened.data.fix.pullUrl === "string" ? opened.data.fix.pullUrl : undefined;
     if (!merged.ok) {
-      feedback.warning({ title: "The pull request is open", message: errorMessage(merged.data, "GitHub opened the pull request, but it was not merged."), next: "Use Merge pull request on this page, or merge it on GitHub.", action: pullUrl ? { label: "View pull request", href: pullUrl } : undefined });
+      feedback.warning({ title: "The fix was not applied", message: errorMessage(merged.data, "The pull request opened, but it was not merged."), next: "Merge it from the pull request history on this page.", action: pullUrl ? { label: "View pull request", href: pullUrl } : undefined });
       load();
       return;
     }
-    feedback.success({ title: "Pull request merged", message: "The pull request is merged. Your site updates after it redeploys.", next: "Run a crawl later to confirm the finding is gone.", action: pullUrl ? { label: "View pull request", href: pullUrl } : undefined });
+    feedback.success({ title: "Fix applied", message: "The fix is on the site. The site updates after it redeploys.", next: "Run a crawl later to confirm the finding is gone.", action: pullUrl ? { label: "View pull request", href: pullUrl } : undefined });
     load();
   }
 
@@ -234,7 +244,7 @@ export function FixesPanel() {
                     </div>
                     {existing !== null ? <StatusChip tone={toneOf(existing)}>{labelOf(existing)}</StatusChip> : <StatusChip tone={issue.severity === "attention" ? "attention" : "improve"}>Open</StatusChip>}
                     {complete ? <span className="saved-mark">Fix applied</span> : action.kind === "ship" ? (
-                      <Button size="sm" disabled={busyRule === issue.ruleId} onClick={() => { setStep("draft"); setPreview(issue); }}>{busyRule === issue.ruleId ? "Applying this fix" : action.label}</Button>
+                      <Button size="sm" disabled={busyRule === issue.ruleId} onClick={() => { setStep("draft"); setPreview(issue); }}>{busyRule === issue.ruleId ? "Applying this fix" : "Apply this fix"}</Button>
                     ) : action.kind === "blocked" ? <span>{scanMessage}</span> : <span>{action.label}</span>}
                   </li>
                 );
@@ -244,7 +254,7 @@ export function FixesPanel() {
         ))}
       </section>
       {visibleFixes.length === 0 ? null : (
-        <section className="stack">
+        <section className="stack fix-history">
           <h2>Pull requests</h2>
           <div className="ledger-wrap">
             <table className="ledger data-table">
@@ -288,10 +298,10 @@ export function FixesPanel() {
           <div className="stack">
             <p>{preview.how}</p>
             <Stepper phase={running ? step : "draft"} />
-            <p className="dash-note">Confirm to apply this fix. It is approved, opened as a pull request, and merged.</p>
+            <p className="dash-note">Apply this fix. This stays open, with the loader, until each step has started and the fix is on the site.</p>
             <div className="row">
               <Button variant="secondary" disabled={running} onClick={() => setPreview(null)}>Cancel</Button>
-              <Button loading={running} disabled={running} onClick={() => void acceptAndOpen(preview.ruleId)}>{running ? "Applying this fix" : "Confirm"}</Button>
+              <Button loading={running} disabled={running} onClick={() => void acceptAndOpen(preview.ruleId)}>{running ? "Applying this fix" : "Apply this fix"}</Button>
             </div>
           </div>
         ) : null}

@@ -61,6 +61,7 @@ export function SettingsForm() {
   const [ready, setReady] = useState(false);
   const [saved, setSaved] = useState(false);
   const [baseline, setBaseline] = useState("");
+  const [autopostOpen, setAutopostOpen] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -110,6 +111,7 @@ export function SettingsForm() {
 
   useEffect(() => {
     if (!ready || window.location.hash !== "#blog-schedule") return;
+    setAutopostOpen(true);
     document.getElementById("blog-schedule")?.scrollIntoView({ block: "start" });
   }, [ready]);
 
@@ -136,8 +138,8 @@ export function SettingsForm() {
       </header>
       {message.length > 0 ? <p className="banner" role="status">{message}</p> : null}
       <div className="record-main">
-      <section id="models" className="dash-card">
-        <h2>AI</h2>
+      <details id="models" className="dash-card fold">
+        <summary><h2>AI</h2></summary>
         <p className="quiet">One model for each job. A paid model stays off until you allow it.</p>
         <div className="grid-2">
           <Text label="Fast model" saved={saved && settings.models.fast.length > 0} value={settings.models.fast} onChange={(value) => { setSaved(false); setSettings({ ...settings, models: { ...settings.models, fast: value } }); }} />
@@ -151,9 +153,9 @@ export function SettingsForm() {
           <span>Allow a paid model</span>
           {saved ? <span className="saved-mark"><Check size={14} aria-hidden="true" /> Saved</span> : null}
         </label>
-      </section>
-      <section id="schedule" className="dash-card">
-        <h2>Autopost</h2>
+      </details>
+      <details id="schedule" className="dash-card fold" open={autopostOpen} onToggle={(event) => setAutopostOpen(event.currentTarget.open)}>
+        <summary><h2>Autopost</h2></summary>
         <p className="quiet">One time zone for the weekly blog and for social posts.</p>
         <Text label="Time zone" saved={saved && settings.autopost.timezone.length > 0} value={settings.autopost.timezone} onChange={(value) => { setSaved(false); setSettings({ ...settings, autopost: { ...settings.autopost, timezone: value } }); }} />
         <h3 id="blog-schedule">Blog</h3>
@@ -237,9 +239,9 @@ export function SettingsForm() {
             });
           }}>Test GitHub connection</button>
         </div>
-      </section>
-      <section id="activity" className="dash-card">
-        <h2>Activity</h2>
+      </details>
+      <details id="activity" className="dash-card fold">
+        <summary><h2>Activity</h2></summary>
         {month.length === 0 ? <p>No AI usage this month.</p> : (
           <table className="ledger data-table">
             <thead><tr><th scope="col">Task</th><th scope="col">Tokens</th><th scope="col">Cost</th><th scope="col">Unknown cost rows</th></tr></thead>
@@ -250,9 +252,9 @@ export function SettingsForm() {
             </tbody>
           </table>
         )}
-      </section>
-      <section className="dash-card">
-        <h2>Logs</h2>
+      </details>
+      <details className="dash-card fold">
+        <summary><h2>Logs</h2></summary>
         <div className="grid-2">
           <Text label="Audit action" value={action} onChange={setAction} />
           <Text label="AI task" value={task} onChange={setTask} />
@@ -264,7 +266,7 @@ export function SettingsForm() {
         <LogTable rows={audit.map((row) => [row.at, row.action, row.actor])} />
         <h3>AI usage</h3>
         <LogTable rows={usage.map((row) => [row.at, row.task, row.status, row.costState === "unknown" ? "unknown" : String(row.cost)])} />
-      </section>
+      </details>
       </div>
     </div>
   );

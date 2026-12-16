@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { api, errorMessage } from "../lib/api";
-import { useFeedback } from "./feedback";
 import { Button } from "./ui/button";
 import { LoadingSpinner } from "./ui/loading-spinner";
 import { StatusChip } from "./ui/status";
@@ -22,7 +21,6 @@ type Finding = { ruleId: string; severity: string; paths: string[] };
 type Rule = { id: string; title: string; severity: string; why: string; how: string };
 
 export function OverviewPanel() {
-  const feedback = useFeedback();
   const [run, setRun] = useState<Run | null>(null);
   const [findings, setFindings] = useState<Finding[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
@@ -31,8 +29,6 @@ export function OverviewPanel() {
   const [phase, setPhase] = useState<"loading" | "error" | "empty" | "ready">("loading");
   const [error, setError] = useState("");
   const [crawlBusy, setCrawlBusy] = useState(false);
-  const [busyRule, setBusyRule] = useState("");
-  const [applied, setApplied] = useState<string[]>([]);
 
   const load = useCallback(() => {
     setPhase("loading");
@@ -76,35 +72,6 @@ export function OverviewPanel() {
       setCrawlBusy(false);
       if (result.ok) load();
     });
-  }
-
-  async function applyFix(ruleId: string) {
-    setBusyRule(ruleId);
-    const drafted = await api("/api/fixes/draft", "POST", { ruleId }, { progress: "Drafting the fix from the crawl." });
-    if (!drafted.ok || !isRecord(drafted.data) || !isFix(drafted.data.fix)) {
-      setBusyRule("");
-      return;
-    }
-    const approved = await api("/api/fixes/approve", "POST", { fixId: drafted.data.fix.fixId, hash: drafted.data.fix.contentHash }, { silent: true });
-    if (!approved.ok) {
-      setBusyRule("");
-      feedback.error({ title: "The fix was not approved", message: errorMessage(approved.data, "The fix was not approved."), next: "Draft it again from Fixes." });
-      return;
-    }
-    const opened = await api("/api/fixes/open", "POST", { fixId: drafted.data.fix.fixId }, { progress: "Opening the pull request." });
-    if (!opened.ok || !isRecord(opened.data) || !isFix(opened.data.fix)) {
-      setBusyRule("");
-      return;
-    }
-    const merged = await api("/api/fixes/merge", "POST", { fixId: drafted.data.fix.fixId }, { progress: "Merging the pull request.", silent: true });
-    setBusyRule("");
-    const pullUrl = opened.data.fix.pullUrl;
-    if (!merged.ok) {
-      feedback.warning({ title: "The pull request is open", message: errorMessage(merged.data, "GitHub opened the pull request, but it was not merged."), next: "Use Merge on the Fixes page, or merge it on GitHub.", action: pullUrl ? { label: "View pull request", href: pullUrl } : undefined });
-      return;
-    }
-    feedback.success({ title: "Pull request merged", message: "The pull request is merged. Your site updates after it redeploys.", next: "Run a crawl later to confirm the finding is gone.", action: pullUrl ? { label: "View pull request", href: pullUrl } : undefined });
-    setApplied((current) => current.includes(ruleId) ? current : [...current, ruleId]);
   }
 
   const copy = new Map(rules.map((rule) => [rule.id, rule]));
@@ -174,7 +141,6 @@ export function OverviewPanel() {
                 {shown.map((finding) => {
                   const rule = copy.get(finding.ruleId);
                   const path = finding.paths[0] ?? "/";
-                  const done = applied.includes(finding.ruleId);
                   return (
                     <li key={`${finding.ruleId}-${path}`}>
                       <i className="dot is-attention" aria-hidden="true" />
@@ -182,11 +148,7 @@ export function OverviewPanel() {
                         <p className="dash-issue">{rule?.title ?? finding.ruleId}</p>
                         <p className="dash-url" title={path}>{path}</p>
                       </div>
-                      {done ? <StatusChip tone="good">Applied</StatusChip> : (
-                        <Button type="button" size="sm" variant="secondary" loading={busyRule === finding.ruleId} onClick={() => void applyFix(finding.ruleId)}>
-                          {busyRule === finding.ruleId ? "Applying this fix" : "Apply fix"}
-                        </Button>
-                      )}
+                      <span className="dash-note">Fix manually</span>
                     </li>
                   );
                 })}
@@ -345,8 +307,4 @@ function isFinding(value: unknown): value is Finding {
 
 function isRule(value: unknown): value is Rule {
   return isRecord(value) && typeof value.id === "string" && typeof value.title === "string";
-}
-
-function isFix(value: unknown): value is { fixId: string; contentHash: string; pullUrl?: string } {
-  return isRecord(value) && typeof value.fixId === "string" && typeof value.contentHash === "string";
 }
